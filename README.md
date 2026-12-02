@@ -1,11 +1,11 @@
 ###### *this is very start point of the decription to be verified along the development process*
 
-# paiwearprint — Automated Screen Print Color Separation SaaS
+# paiwareprint — Automated Screen Print Color Separation SaaS
 
 ##### *setup*
-1. Import paiwearprint-jira-import.csv directly in Jira via System > External System Import > CSV (or Project Settings > Import).
+1. Import paiwareprint-jira-import.csv directly in Jira via System > External System Import > CSV (or Project Settings > Import).
 
-**paiwearprint** is a web-based Software-as-a-Service (SaaS) platform that automatically extracts, isolates, and separates colors from uploaded artwork into press-ready screen printing films and color channels. Built for screen print shops, apparel decorators, and graphic designers, it eliminates hours of manual channel splitting, trapping, and halftoning in desktop editors.
+**paiwareprint** is a web-based Software-as-a-Service (SaaS) platform that automatically extracts, isolates, and separates colors from uploaded artwork into press-ready screen printing films and color channels. Built for screen print shops, apparel decorators, and graphic designers, it eliminates hours of manual channel splitting, trapping, and halftoning in desktop editors.
 
 ---
 
@@ -47,7 +47,7 @@
 1. **Clone the repository**
    ```bash
    git clone https://github.com
-   cd paiwearprint
+   cd paiwareprint
    ```
 
 2. **Install frontend & API dependencies**
@@ -95,7 +95,7 @@ Create a `.env` file in the root directory with the following variables:
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 
 # Database
-DATABASE_URL="postgresql://user:password@localhost:5432/paiwearprint"
+DATABASE_URL="postgresql://user:password@localhost:5432/paiwareprint"
 
 # Redis (Job Queue)
 REDIS_URL="redis://localhost:6379"
@@ -105,7 +105,7 @@ NEXTAUTH_SECRET="your-secret-key"
 NEXTAUTH_URL="http://localhost:3000"
 
 # Object Storage (S3 / R2)
-S3_BUCKET_NAME="paiwearprint-films"
+S3_BUCKET_NAME="paiwareprint-films"
 S3_REGION="auto"
 S3_ACCESS_KEY_ID="your-access-key"
 S3_SECRET_ACCESS_KEY="your-secret-key"
@@ -124,7 +124,7 @@ NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_test_..."
 Paid shop tiers include access to the REST API for automated screen print pre-press pipelines.
 
 ```bash
-curl -X POST https://paiwearprint.com \
+curl -X POST https://paiwareprint.com \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -F "image=@/path/to/artwork.png" \
   -F "max_screens=6" \
@@ -150,7 +150,7 @@ curl -X POST https://paiwearprint.com \
     { "order": 3, "name": "Black", "hex": "#1A1A1A", "mesh_recommendation": "230", "lpi": 55, "angle": 82.5 },
     { "order": 4, "name": "Highlight White", "hex": "#FFFFFF", "mesh_recommendation": "280", "lpi": 55, "angle": 22.5 }
   ],
-  "download_url": "https://paiwearprint.com"
+  "download_url": "https://paiwareprint.com"
 }
 ```
 
@@ -159,7 +159,7 @@ curl -X POST https://paiwearprint.com \
 ## 📁 Project Structure
 
 ```text
-paiwearprint/
+paiwareprint/
 ├── src/
 │   ├── app/              # Next.js App Router pages & API routes
 │   ├── components/       # UI components, press simulator & film viewer
