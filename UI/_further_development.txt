@@ -1,0 +1,1 @@
+If you plan to deploy this to a serverless platform like Vercel (where local disk storage is temporary), let me know which cloud storage provider (AWS S3, Cloudinary, or Vercel Blob) you'd like to swap in instead.
