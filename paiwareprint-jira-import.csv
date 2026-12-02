@@ -1,0 +1,19 @@
+Issue Type,Summary,Description,Priority,Labels,Story Points
+Epic,Foundation Auth & Shop Workspaces,Core SaaS infrastructure database schema authentication and multi-tenant print shop workspaces.,High,mvp;infra,
+Story,User Registration & Shop Workspace Creation,As a screen print shop owner I want to sign up and create a shop workspace so my team can manage separation jobs.,High,mvp;auth;frontend,5
+Task,Configure S3 / R2 Pre-Signed Artwork Uploads,Set up secure object storage bucket and pre-signed upload endpoints for PNG TIFF PSD and SVG files.,High,mvp;backend;storage,3
+Task,Set Up Redis + BullMQ Separation Job Queue,Configure async job queue connecting Next.js API to Python pre-press worker with status updates.,High,mvp;backend;queue,5
+Epic,Core Color Separation Engine,Python pre-press worker for spot color quantization simulated process and white underbase generation.,Highest,mvp;python;cv,
+Story,Spot Color Quantization (CIELAB K-Means),As a pre-press artist I want to extract 1-12 clean spot ink channels from uploaded artwork using perceptual CIELAB clustering.,Highest,mvp;python;cv,8
+Story,Automatic White Underbase & Highlight White,As a screen printer I want an automatic choke-adjusted white underbase and highlight white plate for dark garments.,Highest,mvp;python;screenprint,8
+Story,Simulated Process & CMYK Separation Modes,As a screen printer I want to switch between Spot Simulated Process and 4-Color CMYK modes.,Medium,v1.1;python;screenprint,8
+Task,Pantone Solid Coated Closest-Match Lookup,Match extracted CIELAB colors to Pantone Coated ink references using Delta-E 2000 distance.,Medium,v1.1;python,3
+Epic,Halftone RIP & Film Positive Output,Print-ready halftone dot screening mesh angle configuration registration marks and film export.,Highest,mvp;rip;screenprint,
+Story,Custom Halftone Screening Engine,As a screen printer I want configurable LPI dot angles and dot shapes per screen to prevent moire patterns.,Highest,mvp;python;rip,8
+Story,Film Positive PDF/TIFF Export with Registration Marks,As a shop operator I want 100% opaque black PDF/TIFF films with registration targets and ink labels.,Highest,mvp;python;rip,5
+Epic,Interactive Garment & Press Simulator,Frontend HTML5 Canvas/WebGL viewer for toggling screens reordering print sequence and previewing shirt colors.,High,mvp;frontend;canvas,
+Story,Interactive Screen Layer Viewer & Shirt Simulator,As a user I want to toggle screens reorder print sequence and preview separations on custom garment colors.,High,mvp;frontend;canvas,8
+Story,Live Palette Editor (Merge & Recolor Channels),As a pre-press artist I want to merge similar ink channels or swap ink colors before exporting films.,Medium,v1.1;frontend,5
+Epic,Billing Credits & Print Shop REST API,Stripe monetization credit tracking and external REST API for print-on-demand workflows.,High,mvp;billing;api,
+Story,Stripe Subscriptions & Separation Credits,As a shop owner I want to subscribe or buy credit packs to export unwatermarked print-ready films.,High,mvp;stripe;backend,5
+Story,Public REST API & API Key Management,As a developer I want API keys and a POST /v1/separate endpoint for automated pre-press integration.,Medium,v1.1;api;backend,5

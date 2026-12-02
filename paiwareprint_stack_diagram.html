@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>paiwareprint — System & Pre-Press Architecture</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent-blue: #38bdf8;
+      --accent-purple: #a78bfa;
+      --accent-emerald: #34d399;
+      --accent-amber: #fbbf24;
+      --accent-rose: #fb7185;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      padding: 2rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+    }
+
+    header h1 {
+      font-size: 1.75rem;
+      letter-spacing: -0.02em;
+    }
+
+    header h1 span {
+      color: var(--accent-blue);
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin-top: 0.4rem;
+    }
+
+    .diagram {
+      width: 100%;
+      max-width: 1050px;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .layer {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      position: relative;
+    }
+
+    .layer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.6rem;
+    }
+
+    .layer-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .layer-badge {
+      font-size: 0.75rem;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--muted);
+    }
+
+    .nodes {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 1rem;
+    }
+
+    .node {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.9rem 1rem;
+    }
+
+    .node h3 {
+      font-size: 0.95rem;
+      margin-bottom: 0.35rem;
+    }
+
+    .node p {
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    /* Color accents per layer */
+    .l-client .layer-title { color: var(--accent-blue); }
+    .l-client .node { border-left: 3px solid var(--accent-blue); }
+
+    .l-api .layer-title { color: var(--accent-purple); }
+    .l-api .node { border-left: 3px solid var(--accent-purple); }
+
+    .l-queue .layer-title { color: var(--accent-amber); }
+    .l-queue .node { border-left: 3px solid var(--accent-amber); }
+
+    .l-worker .layer-title { color: var(--accent-rose); }
+    .l-worker .node { border-left: 3px solid var(--accent-rose); }
+
+    .l-data .layer-title { color: var(--accent-emerald); }
+    .l-data .node { border-left: 3px solid var(--accent-emerald); }
+
+    .connector {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 0.5rem;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 500;
+    }
+
+    .connector::before,
+    .connector::after {
+      content: "";
+      height: 1px;
+      width: 40px;
+      background: var(--border);
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1><span>paiwareprint</span> — SaaS Tech Stack &amp; Pre-Press Architecture</h1>
+    <p>Automated Screen Print Color Separation, Halftoning &amp; Film Positive Pipeline</p>
+  </header>
+
+  <main class="diagram">
+
+    <!-- Layer 1: Client -->
+    <section class="layer l-client">
+      <div class="layer-header">
+        <span class="layer-title">1. Client &amp; Interactive Studio</span>
+        <span class="layer-badge">Browser / External Integrations</span>
+      </div>
+      <div class="nodes">
+        <div class="node">
+          <h3>Next.js Web App</h3>
+          <p>React, TypeScript &amp; Tailwind CSS dashboard for artwork uploads, job management &amp; billing.</p>
+        </div>
+        <div class="node">
+          <h3>Press &amp; Garment Simulator</h3>
+          <p>HTML5 Canvas / WebGL real-time screen toggling, print order preview &amp; shirt color switching.</p>
+        </div>
+        <div class="node">
+          <h3>Print Shop REST API</h3>
+          <p>External e-commerce &amp; web-to-print endpoints for automated pre-press submissions.</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="connector">▼ HTTPS / JSON / Multipart Artwork Upload ▼</div>
+
+    <!-- Layer 2: Backend API -->
+    <section class="layer l-api">
+      <div class="layer-header">
+        <span class="layer-title">2. API Gateway &amp; Application Logic</span>
+        <span class="layer-badge">Node.js / Next.js API Routes</span>
+      </div>
+      <div class="nodes">
+        <div class="node">
+          <h3>Auth &amp; Shop Workspaces</h3>
+          <p>NextAuth.js / Clerk authentication with multi-user screen print shop roles &amp; API keys.</p>
+        </div>
+        <div class="node">
+          <h3>Pre-Signed Asset Uploader</h3>
+          <p>Generates secure upload URLs for high-res PSD, PNG, TIFF, and vector artwork.</p>
+        </div>
+        <div class="node">
+          <h3>Stripe Billing &amp; Credits</h3>
+          <p>Manages monthly shop subscriptions, webhook events &amp; pay-per-separation credits.</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="connector">▼ Enqueue Separation Job + Pre-Press Parameters ▼</div>
+
+    <!-- Layer 3: Async Queue -->
+    <section class="layer l-queue">
+      <div class="layer-header">
+        <span class="layer-title">3. Asynchronous Job Broker</span>
+        <span class="layer-badge">Redis + BullMQ</span>
+      </div>
+      <div class="nodes">
+        <div class="node">
+          <h3>Priority Separation Queue</h3>
+          <p>Decouples heavy image processing from the web server with retries, concurrency &amp; progress events.</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="connector">▼ Worker Pulls Raw Artwork &amp; Screen Settings ▼</div>
+
+    <!-- Layer 4: Python Worker -->
+    <section class="layer l-worker">
+      <div class="layer-header">
+        <span class="layer-title">4. Screen Print &amp; RIP Processing Engine</span>
+        <span class="layer-badge">Python 3.10+ Worker</span>
+      </div>
+      <div class="nodes">
+        <div class="node">
+          <h3>Color Quantization</h3>
+          <p>SciKit-Learn &amp; OpenCV CIELAB K-Means clustering for spot &amp; simulated process inks.</p>
+        </div>
+        <div class="node">
+          <h3>Underbase &amp; Trapping</h3>
+          <p>NumPy &amp; Pillow morphological choke/spread operations for dark-garment white underbases.</p>
+        </div>
+        <div class="node">
+          <h3>Halftone &amp; Film RIP</h3>
+          <p>ImageMagick &amp; Ghostscript LPI dot screening, mesh angles, registration marks &amp; PDF films.</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="connector">▼ Persist Screen Metadata &amp; Store Film Positives ▼</div>
+
+    <!-- Layer 5: Storage & Database -->
+    <section class="layer l-data">
+      <div class="layer-header">
+        <span class="layer-title">5. Data Persistence &amp; Film Storage</span>
+        <span class="layer-badge">Cloud Infrastructure</span>
+      </div>
+      <div class="nodes">
+        <div class="node">
+          <h3>PostgreSQL + Prisma ORM</h3>
+          <p>Stores users, print shops, job statuses, detected ink palettes, mesh counts &amp; credit balances.</p>
+        </div>
+        <div class="node">
+          <h3>AWS S3 / Cloudflare R2</h3>
+          <p>Stores raw customer artwork, individual channel previews, and 100% opaque black PDF/TIFF films.</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+</body>
+</html>

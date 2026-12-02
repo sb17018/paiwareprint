@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>paiwareprint — Connected Stack Architecture Diagram</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #1e293b;
+      --surface-hover: #263449;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --blue: #38bdf8;
+      --purple: #a78bfa;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --emerald: #34d399;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 2rem 1.5rem 4rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2rem;
+      max-width: 800px;
+    }
+
+    header h1 {
+      font-size: 1.75rem;
+      letter-spacing: -0.02em;
+    }
+
+    header h1 span {
+      color: var(--blue);
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-top: 0.4rem;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 1rem;
+      margin-top: 1rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    /* Main Canvas Wrapper */
+    .diagram-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 1180px;
+      margin-top: 1rem;
+    }
+
+    /* SVG Overlay for Connection Lines */
+    #connections-svg {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .conn-path {
+      fill: none;
+      stroke-width: 2;
+      opacity: 0.45;
+      transition: opacity 0.2s ease, stroke-width 0.2s ease;
+    }
+
+    .conn-path.dashed {
+      stroke-dasharray: 6 4;
+    }
+
+    .conn-path.active {
+      opacity: 1;
+      stroke-width: 3.2;
+      filter: drop-shadow(0 0 6px currentColor);
+    }
+
+    .conn-path.dimmed {
+      opacity: 0.1;
+    }
+
+    .conn-label-bg {
+      fill: #0f172a;
+      stroke: #334155;
+      stroke-width: 1;
+      rx: 4;
+      opacity: 0.92;
+      transition: opacity 0.2s ease;
+    }
+
+    .conn-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      fill: #cbd5e1;
+      text-anchor: middle;
+      dominant-baseline: middle;
+      transition: opacity 0.2s ease;
+    }
+
+    .dimmed-label {
+      opacity: 0.15;
+    }
+
+    /* Grid Layers */
+    .layers {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 4.5rem;
+    }
+
+    .layer-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 2rem;
+      align-items: stretch;
+    }
+
+    .layer-row.two-cols {
+      grid-template-columns: repeat(2, 1fr);
+      max-width: 780px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    .layer-row.one-col {
+      grid-template-columns: 1fr;
+      max-width: 420px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    /* Individual Block Cards */
+    .block {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem 1.15rem;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.2s ease, background 0.2s ease, opacity 0.2s ease;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    .block:hover,
+    .block.highlighted {
+      background: var(--surface-hover);
+      transform: translateY(-2px);
+    }
+
+    .block.dimmed {
+      opacity: 0.35;
+    }
+
+    .block-tag {
+      display: inline-block;
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 0.15rem 0.5rem;
+      border-radius: 4px;
+      margin-bottom: 0.45rem;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .block h3 {
+      font-size: 0.98rem;
+      margin-bottom: 0.35rem;
+    }
+
+    .block p {
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.42;
+    }
+
+    /* Layer Accent Borders */
+    .c-blue { border-top: 3px solid var(--blue); }
+    .c-blue .block-tag { color: var(--blue); }
+
+    .c-purple { border-top: 3px solid var(--purple); }
+    .c-purple .block-tag { color: var(--purple); }
+
+    .c-amber { border-top: 3px solid var(--amber); }
+    .c-amber .block-tag { color: var(--amber); }
+
+    .c-rose { border-top: 3px solid var(--rose); }
+    .c-rose .block-tag { color: var(--rose); }
+
+    .c-emerald { border-top: 3px solid var(--emerald); }
+    .c-emerald .block-tag { color: var(--emerald); }
+
+    @media (max-width: 860px) {
+      .layer-row,
+      .layer-row.two-cols {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1><span>paiwareprint</span> — Connected Architecture Diagram</h1>
+    <p>Hover over any block to trace live data, API, queue, and storage connections across the stack.</p>
+    <div class="legend">
+      <div class="legend-item"><span class="dot" style="background: var(--blue)"></span> Client &amp; Studio</div>
+      <div class="legend-item"><span class="dot" style="background: var(--purple)"></span> Next.js API Gateway</div>
+      <div class="legend-item"><span class="dot" style="background: var(--amber)"></span> Redis Queue</div>
+      <div class="legend-item"><span class="dot" style="background: var(--rose)"></span> Python RIP Worker</div>
+      <div class="legend-item"><span class="dot" style="background: var(--emerald)"></span> Database &amp; Object Storage</div>
+    </div>
+  </header>
+
+  <div class="diagram-wrapper" id="diagram-wrapper">
+    <!-- Dynamic SVG Connections -->
+    <svg id="connections-svg"></svg>
+
+    <div class="layers">
+      <!-- Tier 1: Client -->
+      <div class="layer-row">
+        <div class="block c-blue" id="web-app">
+          <span class="block-tag">Frontend · Next.js</span>
+          <h3>Dashboard &amp; Uploader</h3>
+          <p>Artwork upload UI, screen count settings, LPI/angle controls &amp; film downloads.</p>
+        </div>
+
+        <div class="block c-blue" id="press-sim">
+          <span class="block-tag">Client · WebGL / Canvas</span>
+          <h3>Garment &amp; Press Simulator</h3>
+          <p>Real-time screen toggling, ink print order, halftone zoom &amp; shirt color preview.</p>
+        </div>
+
+        <div class="block c-blue" id="rest-client">
+          <span class="block-tag">External · Webhook / API</span>
+          <h3>Print Shop API Clients</h3>
+          <p>Web-to-print storefronts submitting automated separation jobs via REST API.</p>
+        </div>
+      </div>
+
+      <!-- Tier 2: Backend API -->
+      <div class="layer-row">
+        <div class="block c-purple" id="api-gateway">
+          <span class="block-tag">Backend · Node.js API</span>
+          <h3>Core Separation &amp; Auth API</h3>
+          <p>Validates shop sessions, API keys, pre-signed upload requests &amp; job creation.</p>
+        </div>
+
+        <div class="block c-purple" id="billing-service">
+          <span class="block-tag">Monetization · Stripe</span>
+          <h3>Subscriptions &amp; Credits</h3>
+          <p>Handles shop plans, credit deductions per film export &amp; Stripe webhooks.</p>
+        </div>
+
+        <div class="block c-purple" id="status-broker">
+          <span class="block-tag">Realtime · SSE / Polling</span>
+          <h3>Job Progress &amp; Webhook Emitter</h3>
+          <p>Streams separation progress back to the studio UI and external shop webhooks.</p>
+        </div>
+      </div>
+
+      <!-- Tier 3: Queue -->
+      <div class="layer-row one-col">
+        <div class="block c-amber" id="redis-queue">
+          <span class="block-tag">Message Broker · Redis + BullMQ</span>
+          <h3>Async Separation Job Queue</h3>
+          <p>Buffers heavy pre-press tasks with priority tiers, retries &amp; worker concurrency.</p>
+        </div>
+      </div>
+
+      <!-- Tier 4: Python Worker -->
+      <div class="layer-row">
+        <div class="block c-rose" id="color-quant">
+          <span class="block-tag">Python · OpenCV + SciKit</span>
+          <h3>CIELAB Color Quantizer</h3>
+          <p>Extracts spot inks, simulated process channels &amp; Pantone® closest matches.</p>
+        </div>
+
+        <div class="block c-rose" id="underbase-engine">
+          <span class="block-tag">Python · NumPy + Pillow</span>
+          <h3>Underbase &amp; Trapping Engine</h3>
+          <p>Generates choke-adjusted white underbase plates and highlight white masks.</p>
+        </div>
+
+        <div class="block c-rose" id="halftone-rip">
+          <span class="block-tag">RIP · ImageMagick + Ghostscript</span>
+          <h3>Halftone &amp; Film Positive RIP</h3>
+          <p>Applies LPI dot angles, registration marks &amp; outputs 100% opaque PDF/TIFF films.</p>
+        </div>
+      </div>
+
+      <!-- Tier 5: Storage & Database -->
+      <div class="layer-row two-cols">
+        <div class="block c-emerald" id="postgres-db">
+          <span class="block-tag">Database · PostgreSQL + Prisma</span>
+          <h3>Relational Metadata Store</h3>
+          <p>Persists users, shops, job statuses, detected ink palettes, mesh counts &amp; credits.</p>
+        </div>
+
+        <div class="block c-emerald" id="s3-storage">
+          <span class="block-tag">Object Storage · AWS S3 / R2</span>
+          <h3>Artwork &amp; Film Positive Bucket</h3>
+          <p>Stores raw high-res uploads, preview layer PNGs &amp; print-ready film PDFs.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const connections = [
+      // Client -> API / Storage
+      { from: "web-app", to: "api-gateway", label: "HTTPS / JSON", color: "#38bdf8" },
+      { from: "web-app", to: "s3-storage", label: "Pre-signed Upload", color: "#34d399", dashed: true },
+      { from: "press-sim", to: "s3-storage", label: "Fetch Channel PNGs", color: "#34d399", dashed: true },
+      { from: "rest-client", to: "api-gateway", label: "POST /v1/separate", color: "#38bdf8" },
+
+      // API -> Billing, DB, Queue, Realtime
+      { from: "api-gateway", to: "billing-service", label: "Verify Credits", color: "#a78bfa" },
+      { from: "billing-service", to: "postgres-db", label: "Sync Plan & Balance", color: "#34d399" },
+      { from: "api-gateway", to: "postgres-db", label: "Create Job Record", color: "#34d399" },
+      { from: "api-gateway", to: "redis-queue", label: "Enqueue Job", color: "#fbbf24" },
+      { from: "status-broker", to: "web-app", label: "Live Progress", color: "#a78bfa", dashed: true },
+      { from: "status-broker", to: "rest-client", label: "Completion Webhook", color: "#a78bfa", dashed: true },
+
+      // Queue -> Worker Pipeline
+      { from: "redis-queue", to: "color-quant", label: "Dispatch Task", color: "#fbbf24" },
+      { from: "redis-queue", to: "status-broker", label: "Job Events", color: "#fbbf24", dashed: true },
+
+      // Internal Worker Pipeline
+      { from: "color-quant", to: "underbase-engine", label: "Spot Masks", color: "#fb7185" },
+      { from: "underbase-engine", to: "halftone-rip", label: "Choked Plates", color: "#fb7185" },
+
+      // Worker -> Storage & DB
+      { from: "color-quant", to: "s3-storage", label: "Read Raw Artwork", color: "#34d399", dashed: true },
+      { from: "halftone-rip", to: "s3-storage", label: "Save PDF/TIFF Films", color: "#34d399" },
+      { from: "halftone-rip", to: "postgres-db", label: "Save Ink & Mesh Data", color: "#34d399" }
+    ];
+
+    const svg = document.getElementById("connections-svg");
+    const wrapper = document.getElementById("diagram-wrapper");
+
+    function getAnchorPoints(fromEl, toEl, wrapperRect) {
+      const a = fromEl.getBoundingClientRect();
+      const b = toEl.getBoundingClientRect();
+
+      const aCenter = {
+        x: a.left - wrapperRect.left + a.width / 2,
+        y: a.top - wrapperRect.top + a.height / 2
+      };
+      const bCenter = {
+        x: b.left - wrapperRect.left + b.width / 2,
+        y: b.top - wrapperRect.top + b.height / 2
+      };
+
+      const dy = bCenter.y - aCenter.y;
+      const dx = bCenter.x - aCenter.x;
+
+      if (Math.abs(dy) < 40) {
+        if (dx > 0) {
+          return {
+            start: { x: a.right - wrapperRect.left, y: aCenter.y },
+            end: { x: b.left - wrapperRect.left, y: bCenter.y },
+            horizontal: true
+          };
+        } else {
+          return {
+            start: { x: a.left - wrapperRect.left, y: aCenter.y },
+            end: { x: b.right - wrapperRect.left, y: bCenter.y },
+            horizontal: true
+          };
+        }
+      }
+
+      if (dy > 0) {
+        return {
+          start: { x: aCenter.x, y: a.bottom - wrapperRect.top },
+          end: { x: bCenter.x, y: b.top - wrapperRect.top },
+          horizontal: false
+        };
+      } else {
+        return {
+          start: { x: aCenter.x, y: a.top - wrapperRect.top },
+          end: { x: bCenter.x, y: b.bottom - wrapperRect.top },
+          horizontal: false
+        };
+      }
+    }
+
+    function drawConnections() {
+      const wrapperRect = wrapper.getBoundingClientRect();
+      svg.setAttribute("viewBox", "0 0 " + wrapperRect.width + " " + wrapperRect.height);
+      svg.innerHTML = "";
+
+      const defs = document.createElementNS("http://w3.org", "defs");
+      const uniqueColors = [...new Set(connections.map(function (c) { return c.color; }))];
+
+      uniqueColors.forEach(function (color, idx) {
+        const marker = document.createElementNS("http://w3.org", "marker");
+        marker.setAttribute("id", "arrow-" + idx);
+        marker.setAttribute("viewBox", "0 0 10 10");
+        marker.setAttribute("refX", "8");
+        marker.setAttribute("refY", "5");
+        marker.setAttribute("markerWidth", "6");
+        marker.setAttribute("markerHeight", "6");
+        marker.setAttribute("orient", "auto");
+
+        const arrowPath = document.createElementNS("http://w3.org", "path");
+        arrowPath.setAttribute("d", "M 0 1.5 L 9 5 L 0 8.5 z");
+        arrowPath.setAttribute("fill", color);
+        marker.appendChild(arrowPath);
+        defs.appendChild(marker);
+      });
+      svg.appendChild(defs);
+
+      connections.forEach(function (conn, index) {
+        const fromEl = document.getElementById(conn.from);
+        const toEl = document.getElementById(conn.to);
+        if (!fromEl || !toEl) return;
+
+        const pts = getAnchorPoints(fromEl, toEl, wrapperRect);
+        const start = pts.start;
+        const end = pts.end;
+        const colorIdx = uniqueColors.indexOf(conn.color);
+
+        let d;
+        if (pts.horizontal) {
+          const midX = (start.x + end.x) / 2;
+          d = "M " + start.x + " " + start.y + " C " + midX + " " + start.y + ", " + midX + " " + end.y + ", " + end.x + " " + end.y;
+        } else {
+          const midY = (start.y + end.y) / 2;
+          d = "M " + start.x + " " + start.y + " C " + start.x + " " + midY + ", " + end.x + " " + midY + ", " + end.x + " " + end.y;
+        }
+
+        const path = document.createElementNS("http://w3.org", "path");
+        path.setAttribute("d", d);
+        path.setAttribute("stroke", conn.color);
+        path.setAttribute("class", conn.dashed ? "conn-path dashed" : "conn-path");
+        path.setAttribute("marker-end", "url(#arrow-" + colorIdx + ")");
+        path.setAttribute("data-from", conn.from);
+        path.setAttribute("data-to", conn.to);
+        path.setAttribute("data-index", String(index));
+        svg.appendChild(path);
+
+        const labelX = (start.x + end.x) / 2;
+        const labelY = (start.y + end.y) / 2;
+        const textWidth = conn.label.length * 6.2 + 12;
+
+        const rect = document.createElementNS("http://w3.org", "rect");
+        rect.setAttribute("x", labelX - textWidth / 2);
+        rect.setAttribute("y", labelY - 9);
+        rect.setAttribute("width", textWidth);
+        rect.setAttribute("height", 18);
+        rect.setAttribute("class", "conn-label-bg");
+        rect.setAttribute("data-from", conn.from);
+        rect.setAttribute("data-to", conn.to);
+
+        const text = document.createElementNS("http://w3.org", "text");
+        text.setAttribute("x", labelX);
+        text.setAttribute("y", labelY);
+        text.setAttribute("class", "conn-label");
+        text.textContent = conn.label;
+        text.setAttribute("data-from", conn.from);
+        text.setAttribute("data-to", conn.to);
+
+        svg.appendChild(rect);
+        svg.appendChild(text);
+      });
+    }
+
+    const blocks = document.querySelectorAll(".block");
+    blocks.forEach(function (block) {
+      block.addEventListener("mouseenter", function () {
+        const id = block.id;
+        const connectedIds = new Set([id]);
+
+        document.querySelectorAll(".conn-path").forEach(function (path) {
+          const fromId = path.getAttribute("data-from");
+          const toId = path.getAttribute("data-to");
+
+          if (fromId === id || toId === id) {
+            path.classList.add("active");
+            path.classList.remove("dimmed");
+            connectedIds.add(fromId);
+            connectedIds.add(toId);
+          } else {
+            path.classList.add("dimmed");
+            path.classList.remove("active");
+          }
+        });
+
+        document.querySelectorAll(".conn-label, .conn-label-bg").forEach(function (el) {
+          const fromId = el.getAttribute("data-from");
+          const toId = el.getAttribute("data-to");
+
+          if (fromId === id || toId === id) {
+            el.classList.remove("dimmed-label");
+          } else {
+            el.classList.add("dimmed-label");
+          }
+        });
+
+        blocks.forEach(function (b) {
+          if (connectedIds.has(b.id)) {
+            b.classList.add("highlighted");
+            b.classList.remove("dimmed");
+          } else {
+            b.classList.add("dimmed");
+            b.classList.remove("highlighted");
+          }
+        });
+      });
+
+      block.addEventListener("mouseleave", function () {
+        document.querySelectorAll(".conn-path").forEach(function (p) {
+          p.classList.remove("active", "dimmed");
+        });
+        document.querySelectorAll(".conn-label, .conn-label-bg").forEach(function (el) {
+          el.classList.remove("dimmed-label");
+        });
+        blocks.forEach(function (b) {
+          b.classList.remove("highlighted", "dimmed");
+        });
+      });
+    });
+
+    window.addEventListener("load", drawConnections);
+    window.addEventListener("resize", drawConnections);
+  </script>
+
+</body>
+</html>
