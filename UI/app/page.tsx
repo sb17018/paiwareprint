@@ -8,6 +8,7 @@ export default function Home() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [status, setStatus] = useState<string>('');
+  const [uploadedUrl, setUploadedUrl] = useState<string | null>(null);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -24,27 +25,37 @@ export default function Home() {
     setStatus('');
   };
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!selectedFile) return;
+const handleSubmit = async (e: FormEvent) => {
+  e.preventDefault();
+  if (!selectedFile) return;
 
-    setStatus('Uploading...');
+  setStatus('Uploading...');
+  setUploadedUrl(null);
 
-    // Example: Send the file to a Next.js API Route (/api/upload)
-    const formData = new FormData();
-    formData.append('file', selectedFile);
+  const formData = new FormData();
+  formData.append('file', selectedFile);
 
-    try {
-      // Uncomment when your backend endpoint is ready:
-      // const res = await fetch('/api/upload', { method: 'POST', body: formData });
-      // if (!res.ok) throw new Error('Upload failed');
-      
-      await new Promise((resolve) => setTimeout(resolve, 800)); // Simulated delay
-      setStatus('Picture uploaded successfully!');
-    } catch (error) {
-      setStatus('Error uploading picture.');
+  try {
+    const res = await fetch('/api/upload', {
+      method: 'POST',
+      body: formData,
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error || 'Upload failed');
     }
-  };
+
+    setStatus('Picture uploaded successfully!');
+    setUploadedUrl(data.url);
+  } catch (error) {
+    setStatus(
+      error instanceof Error ? error.message : 'Error uploading picture.'
+    );
+  }
+};
+
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
@@ -126,6 +137,18 @@ export default function Home() {
             {status && (
               <p className="text-center text-sm font-medium text-green-600">
                 {status}
+              </p>
+            )}
+            {uploadedUrl && (
+              <p className="text-center text-xs">
+                <a
+                  href={uploadedUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-blue-600 hover:underline"
+                >
+                  View uploaded image ({uploadedUrl})
+                </a>
               </p>
             )}
           </form>
