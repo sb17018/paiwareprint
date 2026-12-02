@@ -11,7 +11,7 @@ export default function Header() {
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white font-bold">
             {/* If using an image file, uncomment below and remove the 'P' */}
             {/* <Image src="/logo.png" alt="App Logo" width={36} height={36} /> */}
-            A!
+            iA!
           </div>
           <span className="text-xl font-semibold tracking-tight text-gray-900">
             PA!WAREPRINT
