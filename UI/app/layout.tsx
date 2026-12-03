@@ -3,7 +3,7 @@ import Header from '@/components/header';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'PA!WAREPRINT - ai powered colour separator',
+  title: 'pa!wareprint - ai powered colour separator',
 };
 
 export default function RootLayout({
