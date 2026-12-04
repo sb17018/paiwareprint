@@ -14,6 +14,8 @@ interface CmykPlates {
   black: string;
 }
 
+type PreRipPlates = Record<PlateKey, string>;
+
 interface RipSettings {
   printWidthInches: number;
   outputDpi: number;
@@ -36,6 +38,8 @@ interface ImageEntry {
   storedName: string | null;
   status: string;
   isLoading: boolean;
+  isPreviewLoading: boolean;
+  previewPlates: PreRipPlates | null;
   plates: CmykPlates | null;
 }
 
@@ -92,6 +96,8 @@ export default function Home() {
             storedName: image.id,
             status: '',
             isLoading: false,
+            isPreviewLoading: false,
+            previewPlates: null,
             plates: null,
           };
         })
@@ -141,6 +147,8 @@ export default function Home() {
         storedName: null,
         status: '',
         isLoading: false,
+        isPreviewLoading: false,
+        previewPlates: null,
         plates: null,
       })),
     ]);
@@ -183,6 +191,63 @@ export default function Home() {
     setImages((current) => current.map((image) => (image.id === id ? update(image) : image)));
   };
 
+  const generatePreRipPreview = async (
+    image: ImageEntry,
+    profileId: string,
+    mode: DisplayMode
+  ) => {
+    updateImage(image.id, (current) => ({
+      ...current,
+      isPreviewLoading: true,
+      previewPlates: null,
+      status: 'Generating pre-RIP separations...',
+    }));
+
+    const formData = new FormData();
+    if (image.storedName) {
+      formData.append('storedName', image.storedName);
+    } else {
+      formData.append('file', image.file);
+    }
+    if (profileId) formData.append('profile', profileId);
+    formData.append('displayMode', mode);
+    formData.append('ripSettings', JSON.stringify(ripSettings));
+    formData.append('mode', 'preview');
+
+    try {
+      const response = await fetch('/api/upload', { method: 'POST', body: formData });
+      const data = (await response.json()) as {
+        error?: string;
+        originalName?: string;
+        previewPlates?: PreRipPlates;
+      };
+      if (!response.ok) throw new Error(data.error || 'Could not create pre-RIP separations.');
+      if (
+        !data.previewPlates?.cyan ||
+        !data.previewPlates.magenta ||
+        !data.previewPlates.yellow ||
+        !data.previewPlates.black
+      ) {
+        throw new Error('The server did not return all pre-RIP separations.');
+      }
+
+      updateImage(image.id, (current) => ({
+        ...current,
+        storedName: data.originalName ?? current.storedName,
+        previewPlates: data.previewPlates ?? null,
+        status: 'Pre-RIP separations ready.',
+      }));
+    } catch (error) {
+      updateImage(image.id, (current) => ({
+        ...current,
+        previewPlates: null,
+        status: error instanceof Error ? error.message : 'Could not create pre-RIP separations.',
+      }));
+    } finally {
+      updateImage(image.id, (current) => ({ ...current, isPreviewLoading: false }));
+    }
+  };
+
   const invalidateCurrentResult = () => {
     if (!separationImageId) return;
     updateImage(separationImageId, (image) => ({
@@ -210,6 +275,7 @@ export default function Home() {
     if (selectedProfileId) formData.append('profile', selectedProfileId);
     formData.append('displayMode', displayMode);
     formData.append('ripSettings', JSON.stringify(ripSettings));
+    formData.append('mode', 'rip');
 
     try {
       const response = await fetch('/api/upload', { method: 'POST', body: formData });
@@ -246,11 +312,19 @@ export default function Home() {
   const changeDisplayMode = (mode: DisplayMode) => {
     setDisplayMode(mode);
     invalidateCurrentResult();
+    if (selectedImage) void generatePreRipPreview(selectedImage, selectedProfileId, mode);
   };
 
   const changeProfile = (profileId: string) => {
     setSelectedProfileId(profileId);
     invalidateCurrentResult();
+    if (selectedImage) void generatePreRipPreview(selectedImage, profileId, displayMode);
+  };
+
+  const openRipDialog = (image: ImageEntry) => {
+    setSelectedProfileId('');
+    setSeparationImageId(image.id);
+    void generatePreRipPreview(image, '', displayMode);
   };
 
   return (
@@ -363,10 +437,7 @@ export default function Home() {
                       <td className="p-3">
                         <button
                           type="button"
-                          onClick={() => {
-                            setSelectedProfileId('');
-                            setSeparationImageId(image.id);
-                          }}
+                          onClick={() => openRipDialog(image)}
                           className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
                         >
                           Open RIP
@@ -416,11 +487,15 @@ export default function Home() {
             <div className="my-4 flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                disabled={selectedImage.isLoading}
+                disabled={selectedImage.isLoading || selectedImage.isPreviewLoading}
                 onClick={() => void handleRip()}
                 className="rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
               >
-                {selectedImage.isLoading ? 'RIP in progress...' : 'RIP'}
+                {selectedImage.isLoading
+                  ? 'RIP in progress...'
+                  : selectedImage.isPreviewLoading
+                    ? 'Preparing separations...'
+                    : 'RIP'}
               </button>
               {selectedImage.status && (
                 <p role="status" className="text-sm text-gray-600">
@@ -555,14 +630,18 @@ export default function Home() {
                     {label} ({shortLabel})
                   </h3>
                   <div className="flex h-40 items-center justify-center rounded bg-gray-50">
-                    {selectedImage.plates ? (
+                    {selectedImage.plates || selectedImage.previewPlates ? (
                       <img
-                        src={selectedImage.plates[key]}
-                        alt={`${label} plate`}
+                        src={selectedImage.plates?.[key] ?? selectedImage.previewPlates?.[key] ?? ''}
+                        alt={`${label} ${selectedImage.plates ? 'RIP' : 'pre-RIP'} plate`}
                         className="h-full w-full object-contain"
                       />
                     ) : (
-                      <span className="text-xs text-gray-400">Run RIP to generate this plate</span>
+                      <span className="text-xs text-gray-400">
+                        {selectedImage.isPreviewLoading
+                          ? 'Generating pre-RIP separation...'
+                          : 'Pre-RIP separation unavailable'}
+                      </span>
                     )}
                   </div>
                   {selectedImage.plates?.[key] && (

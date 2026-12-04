@@ -111,6 +111,12 @@ function isImageFilename(filename: string): boolean {
 export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
+    const modeValue = formData.get('mode');
+    const mode = modeValue === null ? 'rip' : modeValue;
+    if (mode !== 'preview' && mode !== 'rip') {
+      return NextResponse.json({ error: 'Invalid image processing mode.' }, { status: 400 });
+    }
+
     const settings = parseRipSettings(formData.get('ripSettings'));
     if (!settings) {
       return NextResponse.json({ error: 'Invalid RIP settings.' }, { status: 400 });
@@ -236,6 +242,48 @@ export async function POST(request: NextRequest) {
     const separationDirectory = path.join(uploadsDirectory, 'separations');
     await mkdir(separationDirectory, { recursive: true });
     const jobId = randomUUID();
+
+    if (mode === 'preview') {
+      const previewUrls: Partial<Record<PlateKey, string>> = {};
+      for (const [channelIndex, plate] of plateDefinitions.entries()) {
+        const preview = Buffer.alloc(pixelCount * 3);
+        for (let pixel = 0; pixel < pixelCount; pixel++) {
+          const ink = channelData[pixel * 4 + channelIndex] / 255;
+          const index = pixel * 3;
+          if (displayMode === 'grayscale') {
+            const value = Math.round(255 - ink * 255);
+            preview[index] = value;
+            preview[index + 1] = value;
+            preview[index + 2] = value;
+          } else {
+            preview[index] = Math.round(255 - ink * (255 - plate.tint.r));
+            preview[index + 1] = Math.round(255 - ink * (255 - plate.tint.g));
+            preview[index + 2] = Math.round(255 - ink * (255 - plate.tint.b));
+          }
+        }
+
+        const filename = `${jobId}-pre-${plate.suffix}.png`;
+        await sharp(preview, {
+          raw: { width: info.width, height: info.height, channels: 3 },
+        })
+          .withMetadata({ density: settings.outputDpi })
+          .png()
+          .toFile(path.join(separationDirectory, filename));
+        previewUrls[plate.key] = `/uploads/separations/${filename}`;
+      }
+
+      return NextResponse.json({
+        message: 'Pre-RIP separations ready.',
+        originalName,
+        previewPlates: {
+          cyan: previewUrls.cyan,
+          magenta: previewUrls.magenta,
+          yellow: previewUrls.yellow,
+          black: previewUrls.black,
+        },
+      });
+    }
+
     const plateUrls: Partial<Record<PlateKey, string>> = {};
     const compositeLayers: Buffer[] = [];
 
