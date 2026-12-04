@@ -1,8 +1,10 @@
 // app/api/upload/route.ts
 import { NextRequest, NextResponse } from 'next/server';
-import { writeFile, mkdir } from 'fs/promises';
+import { writeFile, mkdir, readdir } from 'fs/promises';
 import path from 'path';
 import sharp from 'sharp';
+
+
 
 export async function POST(request: NextRequest) {
   try {
@@ -20,6 +22,34 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const profileValue = formData.get('profile');
+    let profilePath: string | null = null;
+
+    if (profileValue !== null) {
+      if (
+        typeof profileValue !== 'string' ||
+        path.basename(profileValue) !== profileValue ||
+        !/\.(icc|icm)$/i.test(profileValue)
+      ) {
+        return NextResponse.json(
+          { error: 'Invalid ICC profile.' },
+          { status: 400 }
+        );
+      }
+
+      const profilesDirectory = path.join(process.cwd(), 'public', 'profiles');
+      const profileFiles = await readdir(profilesDirectory);
+
+      if (!profileFiles.includes(profileValue)) {
+        return NextResponse.json(
+          { error: 'Selected ICC profile was not found.' },
+          { status: 400 }
+        );
+      }
+
+      profilePath = path.join(profilesDirectory, profileValue);
+    }
+
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
@@ -35,10 +65,12 @@ export async function POST(request: NextRequest) {
     await writeFile(path.join(uploadDir, originalFilename), buffer);
 
     // 2. Convert image to CMYK raw buffer
-    const cmykImage = sharp(buffer).toColourspace('cmyk');
-    const { data, info } = await cmykImage
-      .raw()
-      .toBuffer({ resolveWithObject: true });
+    const cmykImage = profilePath
+      ? sharp(buffer).withIccProfile(profilePath)
+      : sharp(buffer).toColourspace('cmyk');
+        const { data, info } = await cmykImage
+          .raw()
+          .toBuffer({ resolveWithObject: true });
 
     const pixelCount = info.width * info.height;
 
