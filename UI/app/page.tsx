@@ -75,6 +75,8 @@ export default function Home() {
   const [ripSettings, setRipSettings] = useState<RipSettings>(defaultRipSettings);
   const [imageStatus, setImageStatus] = useState('');
   const [profileStatus, setProfileStatus] = useState('');
+  const [isDownloadingSeparation, setIsDownloadingSeparation] = useState(false);
+  const [downloadStatus, setDownloadStatus] = useState('');
 
   const selectedImage = images.find((image) => image.id === separationImageId);
 
@@ -309,6 +311,120 @@ export default function Home() {
     }
   };
 
+  const handleDownloadSeparation = async () => {
+    if (!selectedImage || displayMode !== 'grayscale') return;
+
+    const checkedPlates = plateDetails.filter(({ key }) => visibleChannels[key]);
+    if (checkedPlates.length === 0) return;
+
+    setIsDownloadingSeparation(true);
+    setDownloadStatus('');
+
+    try {
+      const { PDFDocument } = await import('pdf-lib');
+      const pdf = await PDFDocument.create();
+      const pageWidth = 595.28;
+      const pageHeight = 841.89;
+
+      for (const plate of checkedPlates) {
+        const plateUrl =
+          selectedImage.plates?.[plate.key] ??
+          selectedImage.previewPlates?.[plate.key];
+        if (!plateUrl) {
+          throw new Error(`${plate.label} separation is not available.`);
+        }
+
+        const response = await fetch(plateUrl);
+        if (!response.ok) {
+          throw new Error(`Could not load the ${plate.label} separation.`);
+        }
+
+        const bitmap = await createImageBitmap(await response.blob());
+        let grayscalePng: Uint8Array;
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          const context = canvas.getContext('2d', { willReadFrequently: true });
+          if (!context) throw new Error('Could not prepare the separation image.');
+
+          context.drawImage(bitmap, 0, 0);
+          const imageData = context.getImageData(0, 0, bitmap.width, bitmap.height);
+          for (let index = 0; index < imageData.data.length; index += 4) {
+            const gray = Math.round(
+              imageData.data[index] * 0.2126 +
+                imageData.data[index + 1] * 0.7152 +
+                imageData.data[index + 2] * 0.0722
+            );
+            imageData.data[index] = gray;
+            imageData.data[index + 1] = gray;
+            imageData.data[index + 2] = gray;
+          }
+          context.putImageData(imageData, 0, 0);
+
+          const pngBlob = await new Promise<Blob>((resolve, reject) => {
+            canvas.toBlob((blob) => {
+              if (blob) resolve(blob);
+              else reject(new Error(`Could not encode the ${plate.label} separation.`));
+            }, 'image/png');
+          });
+          grayscalePng = new Uint8Array(await pngBlob.arrayBuffer());
+        } finally {
+          bitmap.close();
+        }
+
+        const embeddedImage = await pdf.embedPng(grayscalePng);
+        const page = pdf.addPage([pageWidth, pageHeight]);
+        const margin = 36;
+        const headerHeight = 56;
+        const availableWidth = pageWidth - margin * 2;
+        const availableHeight = pageHeight - margin * 2 - headerHeight;
+        const scale = Math.min(
+          availableWidth / embeddedImage.width,
+          availableHeight / embeddedImage.height
+        );
+        const imageWidth = embeddedImage.width * scale;
+        const imageHeight = embeddedImage.height * scale;
+
+        page.drawText(`${plate.label} (${plate.shortLabel})`, {
+          x: margin,
+          y: pageHeight - margin - 18,
+          size: 16,
+        });
+        page.drawImage(embeddedImage, {
+          x: (pageWidth - imageWidth) / 2,
+          y: margin + (availableHeight - imageHeight) / 2,
+          width: imageWidth,
+          height: imageHeight,
+        });
+      }
+
+      const pdfBytes = await pdf.save();
+      const pdfBuffer = new ArrayBuffer(pdfBytes.byteLength);
+      new Uint8Array(pdfBuffer).set(pdfBytes);
+      const downloadUrl = URL.createObjectURL(
+        new Blob([pdfBuffer], { type: 'application/pdf' })
+      );
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      const baseName =
+        selectedImage.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9._-]/g, '_') ||
+        'image';
+      link.download = `${baseName}-separations.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+      setDownloadStatus('PDF downloaded.');
+    } catch (error) {
+      setDownloadStatus(
+        error instanceof Error ? error.message : 'Could not create the separation PDF.'
+      );
+    } finally {
+      setIsDownloadingSeparation(false);
+    }
+  };
+
   const changeRipSettings = (update: (current: RipSettings) => RipSettings) => {
     setRipSettings(update);
     invalidateCurrentResult();
@@ -327,6 +443,7 @@ export default function Home() {
   const openRipDialog = (image: ImageEntry) => {
     setSelectedProfileId('');
     setVisibleChannels({ cyan: true, magenta: true, yellow: true, black: true });
+    setDownloadStatus('');
     setSeparationImageId(image.id);
     void generatePreRipPreview(image, '');
   };
@@ -726,6 +843,28 @@ export default function Home() {
                   </label>
                 </section>
               ))}
+            </div>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={
+                  displayMode !== 'grayscale' ||
+                  (!selectedImage.plates && !selectedImage.previewPlates) ||
+                  !plateDetails.some(({ key }) => visibleChannels[key]) ||
+                  selectedImage.isLoading ||
+                  selectedImage.isPreviewLoading ||
+                  isDownloadingSeparation
+                }
+                onClick={() => void handleDownloadSeparation()}
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+              >
+                {isDownloadingSeparation ? 'Creating PDF...' : 'Download separation'}
+              </button>
+              {downloadStatus && (
+                <p role="status" className="text-sm text-gray-600">
+                  {downloadStatus}
+                </p>
+              )}
             </div>
           </div>
         </div>
