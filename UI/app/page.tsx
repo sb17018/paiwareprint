@@ -844,28 +844,28 @@ export default function Home() {
                 </section>
               ))}
             </div>
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                disabled={
-                  displayMode !== 'grayscale' ||
-                  (!selectedImage.plates && !selectedImage.previewPlates) ||
-                  !plateDetails.some(({ key }) => visibleChannels[key]) ||
-                  selectedImage.isLoading ||
-                  selectedImage.isPreviewLoading ||
-                  isDownloadingSeparation
-                }
-                onClick={() => void handleDownloadSeparation()}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
-              >
-                {isDownloadingSeparation ? 'Creating PDF...' : 'Download separation'}
-              </button>
-              {downloadStatus && (
-                <p role="status" className="text-sm text-gray-600">
-                  {downloadStatus}
-                </p>
-              )}
-            </div>
+            {selectedImage.plates && (
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  disabled={
+                    displayMode !== 'grayscale' ||
+                    !plateDetails.some(({ key }) => visibleChannels[key]) ||
+                    selectedImage.isLoading ||
+                    isDownloadingSeparation
+                  }
+                  onClick={() => void handleDownloadSeparation()}
+                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+                >
+                  {isDownloadingSeparation ? 'Creating PDF...' : 'Download separation'}
+                </button>
+                {downloadStatus && (
+                  <p role="status" className="text-sm text-gray-600">
+                    {downloadStatus}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
