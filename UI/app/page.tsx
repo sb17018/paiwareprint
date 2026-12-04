@@ -18,7 +18,6 @@ interface UploadedImage {
   id: string;
   file: File;
   previewUrl: string;
-  profileId: string;
   status: string;
   isLoading: boolean;
   plates: CmykPlates | null;
@@ -43,7 +42,12 @@ export default function Home() {
   const [images, setImages] = useState<UploadedImage[]>([]);
   const [profiles, setProfiles] = useState<ProfileOption[]>([]);
   const [profileStatus, setProfileStatus] = useState('');
+  const [separationImageId, setSeparationImageId] = useState<string | null>(null);
+  const [selectedProfileId, setSelectedProfileId] = useState('');
 
+  const selectedImage = images.find(
+    (image) => image.id === separationImageId
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -72,7 +76,6 @@ export default function Home() {
             id: image.id,
             file: new File([blob], image.name, { type: blob.type }),
             previewUrl: image.url,
-            profileId: '',
             status: '',
             isLoading: false,
             plates: null,
@@ -95,10 +98,6 @@ export default function Home() {
       isMounted = false;
     };
   }, []);
-
-
-
-
 
   useEffect(() => {
     let isMounted = true;
@@ -132,7 +131,6 @@ export default function Home() {
         id: crypto.randomUUID(),
         file,
         previewUrl: URL.createObjectURL(file),
-        profileId: '',
         status: '',
         isLoading: false,
         plates: null,
@@ -183,67 +181,81 @@ export default function Home() {
     );
   };
 
-  const handleProfileChange = (id: string, profileId: string) => {
-    updateImage(id, (image) => ({
-      ...image,
-      profileId,
-      plates: null,
-      status: '',
-    }));
-  };
-
   const handleRemoveImage = (id: string) => {
     const image = images.find((item) => item.id === id);
     if (image) URL.revokeObjectURL(image.previewUrl);
     setImages((current) => current.filter((item) => item.id !== id));
   };
 
-  const handleSeparation = async (id: string) => {
+    const handleSeparation = async (
+    id: string,
+    profileId: string
+  ): Promise<boolean> => {
     const image = images.find((item) => item.id === id);
-    if (!image) return;
-
+    if (!image) return false;
+  
     updateImage(id, (item) => ({
       ...item,
       isLoading: true,
       status: 'Separating...',
       plates: null,
     }));
-
+  
     const formData = new FormData();
     formData.append('file', image.file);
-    if (image.profileId) formData.append('profile', image.profileId);
-
+  
+    if (profileId) {
+      formData.append('profile', profileId);
+    }
+  
     try {
       const response = await fetch('/api/upload', {
         method: 'POST',
         body: formData,
       });
+  
       const data = (await response.json()) as {
         error?: string;
         plates?: CmykPlates;
       };
-
+  
       if (!response.ok) {
         throw new Error(data.error || 'Separation failed.');
       }
-      if (!data.plates) {
+  
+      const plates = data.plates;
+      if (!plates) {
         throw new Error('The server did not return separated plates.');
       }
-
+  
       updateImage(id, (item) => ({
         ...item,
-        plates: data.plates ?? null,
+        plates,
         status: 'Separation completed.',
       }));
+  
+      return true;
     } catch (error) {
       updateImage(id, (item) => ({
         ...item,
-        status:
-          error instanceof Error ? error.message : 'Separation failed.',
+        status: error instanceof Error ? error.message : 'Separation failed.',
       }));
+  
+      return false;
     } finally {
       updateImage(id, (item) => ({ ...item, isLoading: false }));
     }
+  };
+
+  const openSeparationDialog = (id: string) => {
+    setSelectedProfileId('');
+    setSeparationImageId(id);
+  };
+
+  const confirmSeparation = async () => {
+    if (!separationImageId) return;
+
+    await handleSeparation(separationImageId, selectedProfileId);
   };
 
   const plateItems = (plates: CmykPlates) => [
@@ -341,7 +353,6 @@ export default function Home() {
                   <tr className="border-b text-gray-600">
                     <th className="p-3">Name</th>
                     <th className="p-3">Picture preview</th>
-                    <th className="p-3">ICC profile</th>
                     <th className="p-3">Separation</th>
                   </tr>
                 </thead>
@@ -369,25 +380,9 @@ export default function Home() {
                           />
                         </td>
                         <td className="p-3">
-                          <select
-                            value={image.profileId}
-                            onChange={(event) =>
-                              handleProfileChange(image.id, event.target.value)
-                            }
-                            className="w-56 rounded-md border border-gray-300 bg-white p-2"
-                          >
-                            <option value="">Standard CMYK</option>
-                            {profiles.map((profile) => (
-                              <option key={profile.id} value={profile.id}>
-                                {profile.name}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="p-3">
                           <button
                             type="button"
-                            onClick={() => handleSeparation(image.id)}
+                            onClick={() => openSeparationDialog(image.id)}
                             disabled={image.isLoading}
                             className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
                           >
@@ -401,36 +396,6 @@ export default function Home() {
                         </td>
                       </tr>
 
-                      {image.plates && (
-                        <tr className="border-b">
-                          <td colSpan={4} className="p-3">
-                            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                              {plateItems(image.plates).map((plate) => (
-                                <div
-                                  key={plate.label}
-                                  className="rounded border border-gray-200 p-2"
-                                >
-                                  <p className="mb-2 text-xs font-medium">
-                                    {plate.label}
-                                  </p>
-                                  <img
-                                    src={plate.url}
-                                    alt={plate.label}
-                                    className="h-28 w-full bg-gray-50 object-contain"
-                                  />
-                                  <a
-                                    href={plate.url}
-                                    download
-                                    className="mt-2 inline-block text-xs text-blue-600 hover:underline"
-                                  >
-                                    Download PNG
-                                  </a>
-                                </div>
-                              ))}
-                            </div>
-                          </td>
-                        </tr>
-                      )}
                     </Fragment>
                   ))}
                 </tbody>
@@ -439,6 +404,108 @@ export default function Home() {
           )}
         </section>
       </div>
+        {selectedImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="separation-dialog-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+        >
+          <div className="max-h-[95vh] w-full max-w-screen-2xl overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
+            <h2
+              id="separation-dialog-title"
+              className="mb-4 text-lg font-semibold text-gray-900"
+            >
+              Prepare separation
+            </h2>
+      
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+              <div className="flex min-h-[50vh] items-center justify-center rounded-lg bg-gray-100 p-3">
+                <img
+                  src={selectedImage.previewUrl}
+                  alt={`Preview of ${selectedImage.file.name}`}
+                  className="max-h-[75vh] max-w-full object-contain"
+                />
+              </div>
+      
+              <div className="space-y-4">
+                <p className="break-words text-sm font-medium text-gray-700">
+                  {selectedImage.file.name}
+                </p>
+      
+                <label
+                  htmlFor="separation-profile"
+                  className="block text-sm font-medium text-gray-700"
+                >
+                  ICC profile
+                </label>
+                <select
+                  id="separation-profile"
+                  value={selectedProfileId}
+                  onChange={(event) => setSelectedProfileId(event.target.value)}
+                  className="w-full rounded-md border border-gray-300 bg-white p-2"
+                >
+                  <option value="">Standard CMYK</option>
+                  {profiles.map((profile) => (
+                    <option key={profile.id} value={profile.id}>
+                      {profile.name}
+                    </option>
+                  ))}
+                </select>
+      
+                {selectedImage.status && (
+                  <p className="text-sm text-gray-600">{selectedImage.status}</p>
+                )}
+      
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    disabled={selectedImage.isLoading}
+                    onClick={() => setSeparationImageId(null)}
+                    className="rounded-lg border border-gray-300 px-4 py-2 text-sm disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selectedImage.isLoading}
+                    onClick={() => void confirmSeparation()}
+                    className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+                  >
+                    {selectedImage.isLoading ? 'Separating...' : 'Confirm'}
+                  </button>
+                </div>
+              </div>
+            </div>
+              {selectedImage.plates && (
+            <div className="mt-6 border-t pt-6">
+              <h3 className="mb-4 text-base font-semibold text-gray-900">
+                Separated CMYK plates
+              </h3>
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                {plateItems(selectedImage.plates).map((plate) => (
+                  <div key={plate.label} className="rounded border border-gray-200 p-2">
+                    <p className="mb-2 text-xs font-medium">{plate.label}</p>
+                    <img
+                      src={plate.url}
+                      alt={plate.label}
+                      className="h-28 w-full bg-gray-50 object-contain"
+                    />
+                    <a
+                      href={plate.url}
+                      download
+                      className="mt-2 inline-block text-xs text-blue-600 hover:underline"
+                    >
+                      Download PNG
+                    </a>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          </div>
+        </div>
+      )}
     </main>
   );
 }
