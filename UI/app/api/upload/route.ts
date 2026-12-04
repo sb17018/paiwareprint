@@ -11,6 +11,21 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
 
+    const displayModeValue = formData.get('displayMode');
+
+    if (
+      displayModeValue !== null &&
+      displayModeValue !== 'color' &&
+      displayModeValue !== 'grayscale'
+    ) {
+      return NextResponse.json(
+        { error: 'Invalid separation display mode.' },
+        { status: 400 }
+      );
+    }
+
+const displayMode = displayModeValue ?? 'color';
+
     if (!file) {
       return NextResponse.json({ error: 'No file received.' }, { status: 400 });
     }
@@ -87,9 +102,16 @@ export async function POST(request: NextRequest) {
         // Ink density from 0.0 (no ink) to 1.0 (full ink)
         const ink = data[i * info.channels + channelIndex] / 255;
 
-        rgbBuffer[i * 3] = Math.round(255 - ink * (255 - tintColor.r));
-        rgbBuffer[i * 3 + 1] = Math.round(255 - ink * (255 - tintColor.g));
-        rgbBuffer[i * 3 + 2] = Math.round(255 - ink * (255 - tintColor.b));
+        if (displayMode === 'grayscale') {
+          const gray = Math.round(255 - ink * 255);
+          rgbBuffer[i * 3] = gray;
+          rgbBuffer[i * 3 + 1] = gray;
+          rgbBuffer[i * 3 + 2] = gray;
+        } else {
+          rgbBuffer[i * 3] = Math.round(255 - ink * (255 - tintColor.r));
+          rgbBuffer[i * 3 + 1] = Math.round(255 - ink * (255 - tintColor.g));
+          rgbBuffer[i * 3 + 2] = Math.round(255 - ink * (255 - tintColor.b));
+        }
       }
 
       const plateFilename = `${timestamp}-${baseName}-${suffix}.png`;

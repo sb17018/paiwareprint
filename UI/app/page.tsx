@@ -44,6 +44,7 @@ export default function Home() {
   const [profileStatus, setProfileStatus] = useState('');
   const [separationImageId, setSeparationImageId] = useState<string | null>(null);
   const [selectedProfileId, setSelectedProfileId] = useState('');
+  const [displayMode, setDisplayMode] = useState<'color' | 'grayscale'>('color');
 
   const selectedImage = images.find(
     (image) => image.id === separationImageId
@@ -188,11 +189,12 @@ export default function Home() {
   };
 
     const handleSeparation = async (
-    id: string,
-    profileId: string
-  ): Promise<boolean> => {
-    const image = images.find((item) => item.id === id);
-    if (!image) return false;
+      id: string,
+      profileId: string,
+      displayMode: 'color' | 'grayscale'
+    ): Promise<boolean> => {
+      const image = images.find((item) => item.id === id);
+      if (!image) return false;
   
     updateImage(id, (item) => ({
       ...item,
@@ -207,6 +209,8 @@ export default function Home() {
     if (profileId) {
       formData.append('profile', profileId);
     }
+
+    formData.append('displayMode', displayMode);
   
     try {
       const response = await fetch('/api/upload', {
@@ -255,7 +259,7 @@ export default function Home() {
   const confirmSeparation = async () => {
     if (!separationImageId) return;
 
-    await handleSeparation(separationImageId, selectedProfileId);
+    await handleSeparation(separationImageId, selectedProfileId, displayMode);
   };
 
   const plateItems = (plates: CmykPlates) => [
@@ -451,6 +455,24 @@ export default function Home() {
                       {profile.name}
                     </option>
                   ))}
+                </select>
+
+                <label
+                  htmlFor="separation-display-mode"
+                  className="block text-sm font-medium text-gray-700"
+                >
+                  Separation display
+                </label>
+                <select
+                  id="separation-display-mode"
+                  value={displayMode}
+                  onChange={(event) =>
+                    setDisplayMode(event.target.value as 'color' | 'grayscale')
+                  }
+                  className="w-full rounded-md border border-gray-300 bg-white p-2"
+                >
+                  <option value="color">Colors</option>
+                  <option value="grayscale">Grayscale</option>
                 </select>
       
                 {selectedImage.status && (
