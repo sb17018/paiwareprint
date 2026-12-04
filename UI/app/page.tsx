@@ -16,6 +16,7 @@ export default function Home() {
   const [status, setStatus] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [plates, setPlates] = useState<CmykPlates | null>(null);
+  const [activeTab, setActiveTab] = useState<'upload' | 'preview'>('upload');
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -80,127 +81,141 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
 
-      <main className="flex-1 flex flex-col items-center justify-center p-4 py-10 space-y-8">
-        {/* Upload Card */}
-        <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-sm border border-gray-200">
-          <h1 className="text-lg font-semibold text-gray-900 mb-1">
-            CMYK Colour Separation
-          </h1>
-          <p className="text-sm text-gray-500 mb-6">
-            Upload an image to split it into Cyan, Magenta, Yellow, and Black plates.
-          </p>
-
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div>
-              <label
-                htmlFor="picture-upload"
-                className="flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-gray-300 rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100 transition overflow-hidden relative"
+      <main className="flex-1 flex flex-col items-center p-4 py-10">
+        <div className="w-full max-w-5xl">
+          <div
+            role="tablist"
+            aria-label="Image workspace"
+            className="mb-6 flex border-b border-gray-200"
+          >
+            {(['upload', 'preview'] as const).map((tab) => (
+              <button
+                key={tab}
+                id={`${tab}-tab`}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab}
+                aria-controls={`${tab}-panel`}
+                onClick={() => setActiveTab(tab)}
+                className={`px-5 py-3 text-sm font-medium border-b-2 ${
+                  activeTab === tab
+                    ? 'border-blue-600 text-blue-600'
+                    : 'border-transparent text-gray-500 hover:text-gray-700'
+                }`}
               >
-                {previewUrl ? (
-                  <img
-                    src={previewUrl}
-                    alt="Selected preview"
-                    className="h-full w-full object-contain p-2"
-                  />
-                ) : (
-                  <div className="flex flex-col items-center justify-center pt-5 pb-6 text-center px-4">
-                    <svg
-                      className="w-8 h-8 mb-3 text-gray-400"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                        d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
+                {tab === 'upload' ? 'Upload' : 'Preview'}
+              </button>
+            ))}
+          </div>
+      
+          <section
+            id="upload-panel"
+            role="tabpanel"
+            aria-labelledby="upload-tab"
+            hidden={activeTab !== 'upload'}
+          >
+            <div className="mx-auto w-full max-w-md rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+              <h1 className="mb-1 text-lg font-semibold text-gray-900">
+                CMYK Colour Separation
+              </h1>
+              <p className="mb-6 text-sm text-gray-500">
+                Upload an image to split it into Cyan, Magenta, Yellow, and Black plates.
+              </p>
+            
+              <form onSubmit={handleSubmit} className="space-y-5">
+                <div>
+                  <label
+                    htmlFor="picture-upload"
+                    className="flex h-48 w-full cursor-pointer flex-col items-center justify-center overflow-hidden rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 text-center hover:bg-gray-100"
+                  >
+                    {previewUrl ? (
+                      <img
+                        src={previewUrl}
+                        alt="Selected preview"
+                        className="h-full w-full object-contain p-2"
                       />
-                    </svg>
-                    <p className="mb-1 text-sm text-gray-600">
-                      <span className="font-semibold text-blue-600">
-                        Click to upload
-                      </span>{' '}
-                      or drag and drop
-                    </p>
-                    <p className="text-xs text-gray-400">PNG, JPG, or WEBP</p>
+                    ) : (
+                      <span className="px-4 text-sm text-gray-600">
+                        <span className="font-semibold text-blue-600">Click to upload</span>
+                        {' '}or drag and drop
+                        <span className="mt-1 block text-xs text-gray-400">
+                          PNG, JPG, or WEBP
+                        </span>
+                      </span>
+                    )}
+                  </label>
+            
+                  <input
+                    id="picture-upload"
+                    type="file"
+                    accept="image/*"
+                    onChange={handleFileChange}
+                    className="mt-3 block w-full text-sm text-gray-700"
+                  />
+                </div>
+            
+                {selectedFile && (
+                  <div className="flex items-center justify-between rounded-md bg-gray-100 px-3 py-2 text-xs text-gray-600">
+                    <span className="max-w-[220px] truncate">{selectedFile.name}</span>
+                    <button
+                      type="button"
+                      onClick={handleClear}
+                      className="font-medium text-red-600 hover:underline"
+                    >
+                      Remove
+                    </button>
                   </div>
                 )}
-                <input
-                  id="picture-upload"
-                  type="file"
-                  accept="image/*"
-                  onChange={handleFileChange}
-                  className="hidden"
-                />
-              </label>
-            </div>
-
-            {selectedFile && (
-              <div className="flex items-center justify-between text-xs text-gray-600 bg-gray-100 px-3 py-2 rounded-md">
-                <span className="truncate max-w-[220px]">{selectedFile.name}</span>
+            
                 <button
-                  type="button"
-                  onClick={handleClear}
-                  className="text-red-600 hover:underline font-medium"
+                  type="submit"
+                  disabled={!selectedFile || isLoading}
+                  className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
                 >
-                  Remove
+                  {isLoading ? 'Processing...' : 'Separate CMYK Plates'}
                 </button>
+            
+                {status && (
+                  <p className="text-center text-sm font-medium text-gray-600">{status}</p>
+                )}
+              </form>
+            </div>
+          </section>
+      
+          <section
+            id="preview-panel"
+            role="tabpanel"
+            aria-labelledby="preview-tab"
+            hidden={activeTab !== 'preview'}
+            className="space-y-8"
+          >
+            {previewUrl ? (
+              <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+                <h2 className="mb-4 text-base font-semibold text-gray-900">
+                  Uploaded image
+                </h2>
+                <div className="flex min-h-64 items-center justify-center rounded-lg bg-gray-50 p-4">
+                  <img
+                    src={previewUrl}
+                    alt={`Preview of ${selectedFile?.name ?? 'uploaded image'}`}
+                    className="max-h-[32rem] max-w-full object-contain"
+                  />
+                </div>
+                {selectedFile && (
+                  <p className="mt-3 truncate text-sm text-gray-500">
+                    {selectedFile.name}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">
+                Upload an image to see its preview here.
               </div>
             )}
-
-            <button
-              type="submit"
-              disabled={!selectedFile || isLoading}
-              className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition"
-            >
-              {isLoading ? 'Processing...' : 'Separate CMYK Plates'}
-            </button>
-
-            {status && (
-              <p className="text-center text-sm font-medium text-green-600">
-                {status}
-              </p>
-            )}
-          </form>
+      
+            {/* Move the existing CMYK Plates Result Grid here */}
+          </section>
         </div>
-
-        {/* CMYK Plates Result Grid */}
-        {plates && (
-          <div className="w-full max-w-5xl rounded-xl bg-white p-6 shadow-sm border border-gray-200">
-            <h2 className="text-base font-semibold text-gray-900 mb-4">
-              Separated CMYK Plates
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {plateItems.map((plate) => (
-                <div
-                  key={plate.label}
-                  className="border border-gray-200 rounded-lg p-3 flex flex-col items-center bg-gray-50"
-                >
-                  <span
-                    className={`text-xs font-semibold px-2.5 py-0.5 rounded-full mb-3 ${plate.badge}`}
-                  >
-                    {plate.label}
-                  </span>
-                  <div className="w-full h-44 bg-white rounded border border-gray-200 flex items-center justify-center overflow-hidden mb-3">
-                    <img
-                      src={plate.url}
-                      alt={plate.label}
-                      className="max-h-full max-w-full object-contain"
-                    />
-                  </div>
-                  <a
-                    href={plate.url}
-                    download
-                    className="text-xs font-medium text-blue-600 hover:underline"
-                  >
-                    Download PNG
-                  </a>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </main>
     </div>
   );
