@@ -25,8 +25,8 @@ export function HomePageView({
   openRipDialog,
   selectedImage,
   setSeparationImageId,
-  showActualSize,
-  setShowActualSize,
+  ripPreviewMode,
+  setRipPreviewMode,
   actualImageWidthPx,
   setActualImageWidthPx,
   plateDetails,
@@ -390,7 +390,7 @@ export function HomePageView({
           aria-labelledby="rip-dialog-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-5"
         >
-          <div className="max-h-[96vh] w-full max-w-screen-2xl overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6">
+          <div className="h-[96vh] max-h-[96vh] w-full max-w-[98vw] overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6">
             <div className="mb-4 flex items-start justify-between gap-4">
               <div>
                 <h2 id="rip-dialog-title" className="text-lg font-semibold text-gray-900">
@@ -407,93 +407,100 @@ export function HomePageView({
               </button>
             </div>
 
+            <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="RIP preview size">
+              <button
+                type="button"
+                aria-pressed={ripPreviewMode === 'maximum'}
+                onClick={() => setRipPreviewMode('maximum')}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                  ripPreviewMode === 'maximum'
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                Maximum size
+              </button>
+              <button
+                type="button"
+                aria-pressed={ripPreviewMode === 'a4'}
+                onClick={() => setRipPreviewMode('a4')}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                  ripPreviewMode === 'a4'
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                A4 physical size
+              </button>
+            </div>
+
             <div
               role="img"
               aria-label={
-                selectedImage.plates
-                  ? 'RIP composite preview'
-                  : selectedImage.previewPlates
-                    ? 'Pre-RIP composite preview'
-                    : `Preview of ${selectedImage.name}`
+                ripPreviewMode === 'a4'
+                  ? `Physical-size preview of ${selectedImage.name} on A4`
+                  : selectedImage.plates
+                    ? 'RIP composite preview'
+                    : selectedImage.previewPlates
+                      ? 'Pre-RIP composite preview'
+                      : `Preview of ${selectedImage.name}`
               }
-              className="relative flex h-[45vh] min-h-[35vh] max-h-[58vh] items-center justify-center overflow-hidden rounded-lg bg-white p-3"
+              className="relative flex h-[64vh] min-h-[40vh] max-h-[720px] items-center justify-center overflow-auto rounded-lg bg-gray-100 p-3"
             >
-{showActualSize ? (
-  <div
-    role="img"
-    aria-label={`Original-size preview of ${selectedImage.name} on A4`}
-    className="flex h-[70vh] items-start justify-center overflow-auto rounded-lg bg-gray-200 p-4"
-  >
-    <div className="relative flex aspect-[210/297] w-full max-w-[794px] shrink-0 items-center justify-center overflow-visible bg-white shadow">
-      <img
-        src={selectedImage.previewUrl}
-        alt={`Original-size preview of ${selectedImage.name} on A4`}
-        onLoad={(event) => setActualImageWidthPx(event.currentTarget.naturalWidth)}
-  className="max-w-none object-contain"
-  style={{
-    width:
-      actualImageWidthPx === null
-        ? '0%'
-        : `${(actualImageWidthPx / 300 / (210 / 25.4)) * 100}%`,
-    height: 'auto',
-  }}
-      />
-    </div>
-  </div>
-) : (
-  <div
-    role="img"
-    aria-label={
-      selectedImage.plates
-        ? 'RIP composite preview'
-        : selectedImage.previewPlates
-          ? 'Pre-RIP composite preview'
-          : `Preview of ${selectedImage.name}`
-    }
-    className="relative flex h-[45vh] min-h-[35vh] max-h-[58vh] items-center justify-center overflow-hidden rounded-lg bg-white p-3"
-  >
-    {selectedImage.plates || selectedImage.previewPlates ? (
-      plateDetails.some(({ key }) => visibleChannels[key]) ? (
-        plateDetails.map(({ key }) => {
-          if (!visibleChannels[key]) return null;
-          const plateUrl =
-            selectedImage.plates?.[key] ?? selectedImage.previewPlates?.[key];
+              {ripPreviewMode === 'a4' ? (
+                <div className="flex h-full w-full items-start justify-center overflow-auto rounded-lg bg-gray-200 p-3">
+                  <div className="relative flex aspect-[210/297] h-[60vh] shrink-0 items-center justify-center overflow-visible bg-white shadow">
+                    <img
+                      src={selectedImage.previewUrl}
+                      alt={`300-DPI physical-size preview of ${selectedImage.name} on A4`}
+                      onLoad={(event) =>
+                        setActualImageWidthPx(event.currentTarget.naturalWidth)
+                      }
+                      className="max-w-none object-contain"
+                      style={{
+                        width:
+                          actualImageWidthPx === null
+                            ? '0%'
+                            : `${(actualImageWidthPx / 300 / (210 / 25.4)) * 100}%`,
+                        height: 'auto',
+                      }}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-lg bg-white p-3">
+                  {selectedImage.plates || selectedImage.previewPlates ? (
+                    plateDetails.some(({ key }) => visibleChannels[key]) ? (
+                      plateDetails.map(({ key }) => {
+                        if (!visibleChannels[key]) return null;
+                        const plateUrl =
+                          selectedImage.plates?.[key] ?? selectedImage.previewPlates?.[key];
 
-          return plateUrl ? (
-            <img
-              key={key}
-              src={plateUrl}
-              alt=""
-              aria-hidden="true"
-              className="absolute inset-0 h-full w-full object-contain mix-blend-multiply"
-            />
-          ) : null;
-        })
-      ) : (
-        <span className="text-sm text-gray-500">
-          All separation channels are hidden.
-        </span>
-      )
-    ) : (
-      <img
-        src={selectedImage.previewUrl}
-        alt={`Preview of ${selectedImage.name}`}
-        className="max-h-full max-w-full object-contain"
-      />
-    )}
-  </div>
-)}
+                        return plateUrl ? (
+                          <img
+                            key={key}
+                            src={plateUrl}
+                            alt=""
+                            aria-hidden="true"
+                            className="absolute inset-0 h-full w-full object-contain mix-blend-multiply"
+                          />
+                        ) : null;
+                      })
+                    ) : (
+                      <span className="text-sm text-gray-500">
+                        All separation channels are hidden.
+                      </span>
+                    )
+                  ) : (
+                    <img
+                      src={selectedImage.previewUrl}
+                      alt={`Preview of ${selectedImage.name}`}
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  )}
+                </div>
+              )}
             </div>
-
-            <label className="mt-3 flex items-center gap-2 text-sm text-gray-700">
-              <input
-                type="checkbox"
-                checked={showActualSize}
-                onChange={(event) => setShowActualSize(event.target.checked)}
-                className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-              />
-              Show actual size on A4
-            </label>
 
             <div className="my-4 flex flex-wrap items-center gap-3">
               <button

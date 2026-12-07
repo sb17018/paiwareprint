@@ -76,7 +76,7 @@ export function useHomePage() {
   const [separationImageId, setSeparationImageId] = useState<string | null>(null);
   const [selectedProfileId, setSelectedProfileId] = useState('');
   const [displayMode, setDisplayMode] = useState<DisplayMode>('color');
-  const [showActualSize, setShowActualSize] = useState(false);
+  const [ripPreviewMode, setRipPreviewMode] = useState<'maximum' | 'a4'>('maximum');
   const [visibleChannels, setVisibleChannels] = useState<Record<PlateKey, boolean>>({
     cyan: true,
     magenta: true,
@@ -619,7 +619,7 @@ const handleUploadImages = async () => {
     setActualImageWidthPx(null);
     setSelectedProfileId('');
     setVisibleChannels({ cyan: true, magenta: true, yellow: true, black: true });
-    setShowActualSize(false);
+    setRipPreviewMode('maximum');
     setDownloadStatus('');
     setSeparationImageId(image.id);
     void generatePreRipPreview(image, '');
@@ -647,8 +647,8 @@ const handleUploadImages = async () => {
     openRipDialog,
     selectedImage,
     setSeparationImageId,
-    showActualSize,
-    setShowActualSize,
+    ripPreviewMode,
+    setRipPreviewMode,
     actualImageWidthPx,
     setActualImageWidthPx,
     plateDetails,
