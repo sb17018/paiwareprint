@@ -43,6 +43,12 @@ interface ImageEntry {
   plates: CmykPlates | null;
 }
 
+interface PendingUpload {
+  id: string;
+  file: File;
+  previewUrl: string;
+}
+
 const defaultRipSettings: RipSettings = {
   printWidthInches: 10,
   outputDpi: 300,
@@ -66,6 +72,7 @@ export default function Home() {
   const [separationImageId, setSeparationImageId] = useState<string | null>(null);
   const [selectedProfileId, setSelectedProfileId] = useState('');
   const [displayMode, setDisplayMode] = useState<DisplayMode>('color');
+  const [showActualSize, setShowActualSize] = useState(false);
   const [visibleChannels, setVisibleChannels] = useState<Record<PlateKey, boolean>>({
     cyan: true,
     magenta: true,
@@ -79,6 +86,12 @@ export default function Home() {
   const [downloadStatus, setDownloadStatus] = useState('');
 
   const selectedImage = images.find((image) => image.id === separationImageId);
+
+  const [pendingUploads, setPendingUploads] = useState<PendingUpload[]>([]);
+  const [isUploadingImages, setIsUploadingImages] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState('');
+
+  const [actualImageWidthPx, setActualImageWidthPx] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -141,28 +154,98 @@ export default function Home() {
   }, []);
 
   const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.currentTarget.files ?? []);
-    event.currentTarget.value = '';
-    if (files.length === 0) return;
+  const files = Array.from(event.currentTarget.files ?? []);
+  event.currentTarget.value = '';
+  if (files.length === 0) return;
 
-    setImages((current) => [
-      ...current,
-      ...files.map((file) => ({
-        id: crypto.randomUUID(),
-        name: file.name,
-        file,
-        previewUrl: URL.createObjectURL(file),
-        storedName: null,
-        status: '',
-        isLoading: false,
-        isPreviewLoading: false,
-        previewPlates: null,
-        plates: null,
-      })),
-    ]);
-    setImageStatus('');
-    setActiveTab('preview');
-  };
+  setPendingUploads((current) => [
+    ...current,
+    ...files.map((file) => ({
+      id: crypto.randomUUID(),
+      file,
+      previewUrl: URL.createObjectURL(file),
+    })),
+  ]);
+  setUploadStatus('');
+};
+
+const handleRemovePendingUpload = (id: string) => {
+  setPendingUploads((current) => {
+    const removed = current.find((item) => item.id === id);
+    if (removed) URL.revokeObjectURL(removed.previewUrl);
+    return current.filter((item) => item.id !== id);
+  });
+};
+
+const handleUploadImages = async () => {
+  if (pendingUploads.length === 0 || isUploadingImages) return;
+
+  setIsUploadingImages(true);
+  setUploadStatus('');
+
+  const uploadedImages: ImageEntry[] = [];
+  const failedUploads: PendingUpload[] = [];
+  const errors: string[] = [];
+  const uploadedPreviewUrls: string[] = [];
+
+  try {
+    for (const pending of pendingUploads) {
+      try {
+        const formData = new FormData();
+        formData.append('file', pending.file);
+
+        const response = await fetch('/api/images', {
+          method: 'POST',
+          body: formData,
+        });
+        const data = (await response.json()) as {
+          image?: { id: string; name: string; url: string };
+          error?: string;
+        };
+
+        if (!response.ok || !data.image) {
+          throw new Error(data.error || 'Upload failed.');
+        }
+
+        uploadedImages.push({
+          id: data.image.id,
+          name: data.image.name,
+          file: pending.file,
+          previewUrl: data.image.url,
+          storedName: data.image.id,
+          status: '',
+          isLoading: false,
+          isPreviewLoading: false,
+          previewPlates: null,
+          plates: null,
+        });
+        uploadedPreviewUrls.push(pending.previewUrl);
+      } catch (error) {
+        failedUploads.push(pending);
+        errors.push(
+          `${pending.file.name}: ${
+            error instanceof Error ? error.message : 'Upload failed.'
+          }`
+        );
+      }
+    }
+
+    if (uploadedImages.length > 0) {
+      setImages((current) => [...current, ...uploadedImages]);
+      setActiveTab('preview');
+    }
+
+    uploadedPreviewUrls.forEach((url) => URL.revokeObjectURL(url));
+    setPendingUploads(failedUploads);
+    setUploadStatus(
+      errors.length > 0
+        ? errors.join(' ')
+        : `Uploaded ${uploadedImages.length} image${uploadedImages.length === 1 ? '' : 's'}.`
+    );
+  } finally {
+    setIsUploadingImages(false);
+  }
+};
 
   const handleProfileUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
@@ -210,38 +293,39 @@ export default function Home() {
       status: 'Generating pre-RIP separations...',
     }));
 
-    const formData = new FormData();
-    if (image.storedName) {
-      formData.append('storedName', image.storedName);
-    } else {
-      formData.append('file', image.file);
-    }
-    if (profileId) formData.append('profile', profileId);
-    formData.append('displayMode', 'color');
-    formData.append('ripSettings', JSON.stringify(ripSettings));
-    formData.append('mode', 'preview');
-
     try {
-      const response = await fetch('/api/upload', { method: 'POST', body: formData });
+      const response = await fetch('/api/separation-previews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageId: image.storedName ?? image.id,
+          profileId,
+          displayMode: 'color',
+          ripSettings,
+        }),
+      });
       const data = (await response.json()) as {
         error?: string;
-        originalName?: string;
-        previewPlates?: PreRipPlates;
+        preview?: {
+          imageId: string;
+          plates: PreRipPlates;
+        };
       };
       if (!response.ok) throw new Error(data.error || 'Could not create pre-RIP separations.');
+      const preview = data.preview;
       if (
-        !data.previewPlates?.cyan ||
-        !data.previewPlates.magenta ||
-        !data.previewPlates.yellow ||
-        !data.previewPlates.black
+        !preview?.plates.cyan ||
+        !preview.plates.magenta ||
+        !preview.plates.yellow ||
+        !preview.plates.black
       ) {
         throw new Error('The server did not return all pre-RIP separations.');
       }
 
       updateImage(image.id, (current) => ({
         ...current,
-        storedName: data.originalName ?? current.storedName,
-        previewPlates: data.previewPlates ?? null,
+        storedName: preview.imageId,
+        previewPlates: preview.plates,
         status: 'Pre-RIP separations ready.',
       }));
     } catch (error) {
@@ -273,31 +357,34 @@ export default function Home() {
       status: 'RIP in progress...',
     }));
 
-    const formData = new FormData();
-    if (selectedImage.storedName) {
-      formData.append('storedName', selectedImage.storedName);
-    } else {
-      formData.append('file', selectedImage.file);
-    }
-    if (selectedProfileId) formData.append('profile', selectedProfileId);
-    formData.append('displayMode', 'color');
-    formData.append('ripSettings', JSON.stringify(ripSettings));
-    formData.append('mode', 'rip');
-
     try {
-      const response = await fetch('/api/upload', { method: 'POST', body: formData });
+      const response = await fetch('/api/separations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageId: selectedImage.storedName ?? selectedImage.id,
+          profileId: selectedProfileId,
+          displayMode: 'color',
+          ripSettings,
+        }),
+      });
       const data = (await response.json()) as {
         error?: string;
-        originalName?: string;
-        plates?: CmykPlates;
+        separation?: {
+          imageId: string;
+          plates: CmykPlates;
+        };
       };
       if (!response.ok) throw new Error(data.error || 'RIP failed.');
-      if (!data.plates?.composite) throw new Error('The server did not return RIP plates.');
+      const separation = data.separation;
+      if (!separation?.plates.composite) {
+        throw new Error('The server did not return RIP plates.');
+      }
 
       updateImage(selectedImage.id, (image) => ({
         ...image,
-        storedName: data.originalName ?? image.storedName,
-        plates: data.plates ?? null,
+        storedName: separation.imageId,
+        plates: separation.plates,
         status: 'RIP complete.',
       }));
     } catch (error) {
@@ -441,8 +528,10 @@ export default function Home() {
   };
 
   const openRipDialog = (image: ImageEntry) => {
+    setActualImageWidthPx(null);
     setSelectedProfileId('');
     setVisibleChannels({ cyan: true, magenta: true, yellow: true, black: true });
+    setShowActualSize(false);
     setDownloadStatus('');
     setSeparationImageId(image.id);
     void generatePreRipPreview(image, '');
@@ -483,25 +572,65 @@ export default function Home() {
           hidden={activeTab !== 'upload'}
           className="space-y-6"
         >
-          <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-            <h1 className="mb-1 text-lg font-semibold text-gray-900">Upload pictures</h1>
-            <p className="mb-4 text-sm text-gray-500">
-              Choose images to add them to the Preview tab, then open an image to configure and run RIP.
-            </p>
-            <label htmlFor="picture-upload" className="mb-2 block text-sm font-medium text-gray-700">
-              Image files
-            </label>
-            <input
-              id="picture-upload"
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={handleImageChange}
-              className="block w-full text-sm text-gray-700 file:mr-4 file:rounded-md file:border-0 file:bg-blue-50 file:px-4 file:py-2 file:font-medium file:text-blue-700 hover:file:bg-blue-100"
-            />
-            {imageStatus && <p className="mt-3 text-sm text-red-600">{imageStatus}</p>}
-          </div>
+        <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+  <h1 className="mb-1 text-lg font-semibold text-gray-900">Upload pictures</h1>
+  <p className="mb-4 text-sm text-gray-500">
+    Choose images to preview them. Click Upload images when you are ready to add them to Preview.
+  </p>
 
+  <label htmlFor="picture-upload" className="mb-2 block text-sm font-medium text-gray-700">
+    Image files
+  </label>
+  <input
+    id="picture-upload"
+    type="file"
+    accept="image/*"
+    multiple
+    onChange={handleImageChange}
+    disabled={isUploadingImages}
+    className="block w-full text-sm text-gray-700 file:mr-4 file:rounded-md file:border-0 file:bg-blue-50 file:px-4 file:py-2 file:font-medium file:text-blue-700 hover:file:bg-blue-100"
+  />
+
+  {pendingUploads.length > 0 && (
+    <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {pendingUploads.map((pending) => (
+        <div key={pending.id} className="rounded-lg border border-gray-200 p-3">
+          <img
+            src={pending.previewUrl}
+            alt={`Preview of ${pending.file.name}`}
+            className="h-40 w-full rounded bg-gray-50 object-contain"
+          />
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <span className="truncate text-sm text-gray-700">{pending.file.name}</span>
+            <button
+              type="button"
+              disabled={isUploadingImages}
+              onClick={() => handleRemovePendingUpload(pending.id)}
+              className="shrink-0 text-sm text-red-600 hover:underline disabled:opacity-50"
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  )}
+
+  <button
+    type="button"
+    disabled={pendingUploads.length === 0 || isUploadingImages}
+    onClick={() => void handleUploadImages()}
+    className="mt-5 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+  >
+    {isUploadingImages ? 'Uploading...' : 'Upload images'}
+  </button>
+
+  {uploadStatus && (
+    <p role="status" className="mt-3 text-sm text-gray-600">
+      {uploadStatus}
+    </p>
+  )}
+</div>
           <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
             <h2 className="mb-1 text-base font-semibold text-gray-900">ICC profiles</h2>
             <p className="mb-4 text-sm text-gray-500">
@@ -608,33 +737,82 @@ export default function Home() {
               }
               className="relative flex h-[45vh] min-h-[35vh] max-h-[58vh] items-center justify-center overflow-hidden rounded-lg bg-white p-3"
             >
-              {selectedImage.plates || selectedImage.previewPlates ? (
-                plateDetails.some(({ key }) => visibleChannels[key]) ? (
-                  plateDetails.map(({ key, label }) => {
-                    if (!visibleChannels[key]) return null;
-                    const plateUrl =
-                      selectedImage.plates?.[key] ?? selectedImage.previewPlates?.[key];
-                    return plateUrl ? (
-                      <img
-                        key={key}
-                        src={plateUrl}
-                        alt=""
-                        aria-hidden="true"
-                        className="absolute inset-0 h-full w-full object-contain mix-blend-multiply"
-                      />
-                    ) : null;
-                  })
-                ) : (
-                  <span className="text-sm text-gray-500">All separation channels are hidden.</span>
-                )
-              ) : (
-                <img
-                  src={selectedImage.previewUrl}
-                  alt={`Preview of ${selectedImage.name}`}
-                  className="max-h-full max-w-full object-contain"
-                />
-              )}
+{showActualSize ? (
+  <div
+    role="img"
+    aria-label={`Original-size preview of ${selectedImage.name} on A4`}
+    className="flex h-[70vh] items-start justify-center overflow-auto rounded-lg bg-gray-200 p-4"
+  >
+    <div className="relative flex aspect-[210/297] w-full max-w-[794px] shrink-0 items-center justify-center overflow-visible bg-white shadow">
+      <img
+        src={selectedImage.previewUrl}
+        alt={`Original-size preview of ${selectedImage.name} on A4`}
+        onLoad={(event) => setActualImageWidthPx(event.currentTarget.naturalWidth)}
+  className="max-w-none object-contain"
+  style={{
+    width:
+      actualImageWidthPx === null
+        ? '0%'
+        : `${(actualImageWidthPx / 300 / (210 / 25.4)) * 100}%`,
+    height: 'auto',
+  }}
+      />
+    </div>
+  </div>
+) : (
+  <div
+    role="img"
+    aria-label={
+      selectedImage.plates
+        ? 'RIP composite preview'
+        : selectedImage.previewPlates
+          ? 'Pre-RIP composite preview'
+          : `Preview of ${selectedImage.name}`
+    }
+    className="relative flex h-[45vh] min-h-[35vh] max-h-[58vh] items-center justify-center overflow-hidden rounded-lg bg-white p-3"
+  >
+    {selectedImage.plates || selectedImage.previewPlates ? (
+      plateDetails.some(({ key }) => visibleChannels[key]) ? (
+        plateDetails.map(({ key }) => {
+          if (!visibleChannels[key]) return null;
+          const plateUrl =
+            selectedImage.plates?.[key] ?? selectedImage.previewPlates?.[key];
+
+          return plateUrl ? (
+            <img
+              key={key}
+              src={plateUrl}
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 h-full w-full object-contain mix-blend-multiply"
+            />
+          ) : null;
+        })
+      ) : (
+        <span className="text-sm text-gray-500">
+          All separation channels are hidden.
+        </span>
+      )
+    ) : (
+      <img
+        src={selectedImage.previewUrl}
+        alt={`Preview of ${selectedImage.name}`}
+        className="max-h-full max-w-full object-contain"
+      />
+    )}
+  </div>
+)}
             </div>
+
+            <label className="mt-3 flex items-center gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                checked={showActualSize}
+                onChange={(event) => setShowActualSize(event.target.checked)}
+                className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              Show actual size on A4
+            </label>
 
             <div className="my-4 flex flex-wrap items-center gap-3">
               <button

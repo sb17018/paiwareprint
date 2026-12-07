@@ -30,27 +30,24 @@ const plateDefinitions: {
   { key: 'black', suffix: 'K', tint: { r: 35, g: 31, b: 32 } },
 ];
 
-const maxInputSize = 30 * 1024 * 1024;
 const maxOutputPixels = 20_000_000;
+export const separationDirectory = path.join(
+  process.cwd(),
+  'public',
+  'uploads',
+  'separations'
+);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function parseRipSettings(value: FormDataEntryValue | null): RipSettings | null {
-  if (typeof value !== 'string') return null;
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(value);
-  } catch {
-    return null;
-  }
-  if (!isRecord(parsed) || !isRecord(parsed.angles)) return null;
+function parseRipSettings(value: unknown): RipSettings | null {
+  if (!isRecord(value) || !isRecord(value.angles)) return null;
 
   const { printWidthInches, outputDpi, screenFrequencyLpi, dotShape, totalInkLimitPercent } =
-    parsed;
-  const angles = parsed.angles;
+    value;
+  const angles = value.angles;
   const validNumber = (number: unknown, min: number, max: number): number is number =>
     typeof number === 'number' && Number.isFinite(number) && number >= min && number <= max;
 
@@ -108,75 +105,77 @@ function isImageFilename(filename: string): boolean {
   return /\.(png|jpe?g|webp|gif|tiff?|bmp|avif)$/i.test(filename);
 }
 
-export async function POST(request: NextRequest) {
+export interface SeparationResource {
+  id: string;
+  imageId: string;
+  createdAt: string;
+  plates: CmykPlates;
+}
+
+interface CmykPlates {
+  composite: string;
+  cyan: string;
+  magenta: string;
+  yellow: string;
+  black: string;
+}
+
+export interface SeparationPreviewResource {
+  id: string;
+  imageId: string;
+  createdAt: string;
+  plates: Record<PlateKey, string>;
+}
+
+export async function processSeparation(
+  request: NextRequest,
+  mode: 'preview' | 'rip'
+) {
   try {
-    const formData = await request.formData();
-    const modeValue = formData.get('mode');
-    const mode = modeValue === null ? 'rip' : modeValue;
-    if (mode !== 'preview' && mode !== 'rip') {
-      return NextResponse.json({ error: 'Invalid image processing mode.' }, { status: 400 });
+    let payload: unknown;
+    try {
+      payload = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 });
+    }
+    if (!isRecord(payload)) {
+      return NextResponse.json({ error: 'Invalid separation request.' }, { status: 400 });
     }
 
-    const settings = parseRipSettings(formData.get('ripSettings'));
+    const settings = parseRipSettings(payload.ripSettings);
     if (!settings) {
       return NextResponse.json({ error: 'Invalid RIP settings.' }, { status: 400 });
     }
 
-    const displayModeValue = formData.get('displayMode');
+    const displayModeValue = payload.displayMode;
     if (displayModeValue !== 'color' && displayModeValue !== 'grayscale') {
       return NextResponse.json({ error: 'Invalid plate display mode.' }, { status: 400 });
     }
     const displayMode: DisplayMode = displayModeValue;
 
     const uploadsDirectory = path.join(process.cwd(), 'public', 'uploads');
-    const storedNameValue = formData.get('storedName');
-    const fileValue = formData.get('file');
-    let originalName: string;
-    let buffer: Buffer;
-
-    await mkdir(uploadsDirectory, { recursive: true });
-
-    if (typeof storedNameValue === 'string') {
-      if (
-        path.basename(storedNameValue) !== storedNameValue ||
-        !isImageFilename(storedNameValue)
-      ) {
-        return NextResponse.json({ error: 'Invalid stored image.' }, { status: 400 });
-      }
-
-      const existingFiles = await readdir(uploadsDirectory);
-      if (!existingFiles.includes(storedNameValue)) {
-        return NextResponse.json({ error: 'Stored image was not found.' }, { status: 404 });
-      }
-      originalName = storedNameValue;
-      buffer = await readFile(path.join(uploadsDirectory, originalName));
-    } else {
-      if (!(fileValue instanceof File)) {
-        return NextResponse.json({ error: 'No image file received.' }, { status: 400 });
-      }
-      if (fileValue.size === 0 || fileValue.size > maxInputSize) {
-        return NextResponse.json(
-          { error: 'Image must be non-empty and no larger than 30 MB.' },
-          { status: 400 }
-        );
-      }
-
-      buffer = Buffer.from(await fileValue.arrayBuffer());
-      const safeName = path
-        .basename(fileValue.name)
-        .replace(/[^a-zA-Z0-9._-]/g, '_')
-        .replace(/^\.+/, '');
-      if (!safeName || !isImageFilename(safeName)) {
-        return NextResponse.json({ error: 'Unsupported image filename.' }, { status: 400 });
-      }
-
-      originalName = `${randomUUID()}-${safeName}`;
-      await writeFile(path.join(uploadsDirectory, originalName), buffer, { flag: 'wx' });
+    const imageId = payload.imageId;
+    if (
+      typeof imageId !== 'string' ||
+      path.basename(imageId) !== imageId ||
+      !isImageFilename(imageId)
+    ) {
+      return NextResponse.json({ error: 'Invalid image ID.' }, { status: 400 });
     }
 
-    const profileValue = formData.get('profile');
+    let buffer: Buffer;
+    try {
+      buffer = await readFile(path.join(uploadsDirectory, imageId));
+    } catch (error) {
+      if (isRecord(error) && error.code === 'ENOENT') {
+        return NextResponse.json({ error: 'Image was not found.' }, { status: 404 });
+      }
+      throw error;
+    }
+
+    const profileValue = payload.profileId;
     let profilePath: string | null = null;
-    if (profileValue !== null) {
+    if (profileValue !== undefined && profileValue !== null && profileValue !== '') {
       if (
         typeof profileValue !== 'string' ||
         path.basename(profileValue) !== profileValue ||
@@ -239,7 +238,6 @@ export async function POST(request: NextRequest) {
       channelData[targetIndex + 3] = Math.round(k * scale * 255);
     }
 
-    const separationDirectory = path.join(uploadsDirectory, 'separations');
     await mkdir(separationDirectory, { recursive: true });
     const jobId = randomUUID();
 
@@ -272,16 +270,30 @@ export async function POST(request: NextRequest) {
         previewUrls[plate.key] = `/uploads/separations/${filename}`;
       }
 
-      return NextResponse.json({
-        message: 'Pre-RIP separations ready.',
-        originalName,
-        previewPlates: {
-          cyan: previewUrls.cyan,
-          magenta: previewUrls.magenta,
-          yellow: previewUrls.yellow,
-          black: previewUrls.black,
+      const preview: SeparationPreviewResource = {
+        id: jobId,
+        imageId,
+        createdAt: new Date().toISOString(),
+        plates: {
+          cyan: previewUrls.cyan!,
+          magenta: previewUrls.magenta!,
+          yellow: previewUrls.yellow!,
+          black: previewUrls.black!,
         },
-      });
+      };
+      await writeFile(
+        path.join(separationDirectory, `${jobId}-preview.json`),
+        JSON.stringify(preview),
+        { flag: 'wx' }
+      );
+
+      return NextResponse.json(
+        { preview },
+        {
+          status: 201,
+          headers: { Location: `/api/separation-previews/${jobId}` },
+        }
+      );
     }
 
     const plateUrls: Partial<Record<PlateKey, string>> = {};
@@ -353,21 +365,35 @@ export async function POST(request: NextRequest) {
       .png()
       .toFile(path.join(separationDirectory, compositeFilename));
 
-    return NextResponse.json({
-      message: 'RIP completed.',
-      originalName,
+    const separation: SeparationResource = {
+      id: jobId,
+      imageId,
+      createdAt: new Date().toISOString(),
       plates: {
         composite: `/uploads/separations/${compositeFilename}`,
-        cyan: plateUrls.cyan,
-        magenta: plateUrls.magenta,
-        yellow: plateUrls.yellow,
-        black: plateUrls.black,
+        cyan: plateUrls.cyan!,
+        magenta: plateUrls.magenta!,
+        yellow: plateUrls.yellow!,
+        black: plateUrls.black!,
       },
-    });
-  } catch (error) {
-    console.error('RIP processing error:', error);
+    };
+    await writeFile(
+      path.join(separationDirectory, `${jobId}.json`),
+      JSON.stringify(separation),
+      { flag: 'wx' }
+    );
+
     return NextResponse.json(
-      { error: 'Failed to process the image for RIP.' },
+      { separation },
+      {
+        status: 201,
+        headers: { Location: `/api/separations/${jobId}` },
+      }
+    );
+  } catch (error) {
+    console.error('Separation processing error:', error);
+    return NextResponse.json(
+      { error: 'Failed to process the image separation.' },
       { status: 500 }
     );
   }
