@@ -450,21 +450,64 @@ export function HomePageView({
               {ripPreviewMode === 'a4' ? (
                 <div className="flex h-full w-full items-start justify-center overflow-auto rounded-lg bg-gray-200 p-3">
                   <div className="relative flex aspect-[210/297] h-[60vh] shrink-0 items-center justify-center overflow-visible bg-white shadow">
-                    <img
-                      src={selectedImage.previewUrl}
-                      alt={`300-DPI physical-size preview of ${selectedImage.name} on A4`}
-                      onLoad={(event) =>
-                        setActualImageWidthPx(event.currentTarget.naturalWidth)
-                      }
-                      className="max-w-none object-contain"
-                      style={{
-                        width:
-                          actualImageWidthPx === null
-                            ? '0%'
-                            : `${(actualImageWidthPx / 300 / (210 / 25.4)) * 100}%`,
-                        height: 'auto',
-                      }}
-                    />
+                    {selectedImage.plates || selectedImage.previewPlates ? (
+                      <>
+                        <img
+                          src={selectedImage.previewUrl}
+                          alt=""
+                          aria-hidden="true"
+                          className="hidden"
+                          onLoad={(event) =>
+                            setActualImageWidthPx(event.currentTarget.naturalWidth)
+                          }
+                        />
+                        {plateDetails.some(({ key }) => visibleChannels[key]) ? (
+                          plateDetails.map(({ key }) => {
+                            if (!visibleChannels[key]) return null;
+                            const plateUrl =
+                              selectedImage.plates?.[key] ??
+                              selectedImage.previewPlates?.[key];
+
+                            return plateUrl ? (
+                              <img
+                                key={key}
+                                src={plateUrl}
+                                alt=""
+                                aria-hidden="true"
+                                className="absolute left-1/2 top-1/2 max-w-none -translate-x-1/2 -translate-y-1/2 object-contain mix-blend-multiply"
+                                style={{
+                                  width:
+                                    actualImageWidthPx === null
+                                      ? '0%'
+                                      : `${(actualImageWidthPx / 300 / (210 / 25.4)) * 100}%`,
+                                  height: 'auto',
+                                }}
+                              />
+                            ) : null;
+                          })
+                        ) : (
+                          <span className="text-sm text-gray-500">
+                            All separation channels are hidden.
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <img
+                        src={selectedImage.previewUrl}
+                        alt={`300-DPI physical-size preview of ${selectedImage.name} on A4`}
+                        onLoad={(event) =>
+                          setActualImageWidthPx(event.currentTarget.naturalWidth)
+                        }
+                        className="max-w-none object-contain"
+                        style={{
+                          width:
+                            actualImageWidthPx === null
+                              ? '0%'
+                              : `${(actualImageWidthPx / 300 / (210 / 25.4)) * 100}%`,
+                          height: 'auto',
+                        }}
+                      />
+                    )}
                   </div>
                 </div>
               ) : (
