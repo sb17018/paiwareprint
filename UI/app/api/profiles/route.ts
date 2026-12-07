@@ -78,7 +78,10 @@ export async function POST(request: NextRequest) {
       { flag: 'wx' }
     );
 
-    return NextResponse.json({ profile: { id: safeName, name: safeName } });
+    return NextResponse.json(
+      { profile: { id: safeName, name: safeName } },
+      { status: 201 }
+    );
   } catch (error) {
     console.error('Profile upload error:', error);
     return NextResponse.json(
