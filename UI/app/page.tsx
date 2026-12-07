@@ -72,6 +72,7 @@ export default function Home() {
   const [separationImageId, setSeparationImageId] = useState<string | null>(null);
   const [selectedProfileId, setSelectedProfileId] = useState('');
   const [displayMode, setDisplayMode] = useState<DisplayMode>('color');
+  const [showActualSize, setShowActualSize] = useState(false);
   const [visibleChannels, setVisibleChannels] = useState<Record<PlateKey, boolean>>({
     cyan: true,
     magenta: true,
@@ -523,6 +524,7 @@ const handleUploadImages = async () => {
   const openRipDialog = (image: ImageEntry) => {
     setSelectedProfileId('');
     setVisibleChannels({ cyan: true, magenta: true, yellow: true, black: true });
+    setShowActualSize(false);
     setDownloadStatus('');
     setSeparationImageId(image.id);
     void generatePreRipPreview(image, '');
@@ -728,33 +730,79 @@ const handleUploadImages = async () => {
               }
               className="relative flex h-[45vh] min-h-[35vh] max-h-[58vh] items-center justify-center overflow-hidden rounded-lg bg-white p-3"
             >
-              {selectedImage.plates || selectedImage.previewPlates ? (
-                plateDetails.some(({ key }) => visibleChannels[key]) ? (
-                  plateDetails.map(({ key, label }) => {
-                    if (!visibleChannels[key]) return null;
-                    const plateUrl =
-                      selectedImage.plates?.[key] ?? selectedImage.previewPlates?.[key];
-                    return plateUrl ? (
-                      <img
-                        key={key}
-                        src={plateUrl}
-                        alt=""
-                        aria-hidden="true"
-                        className="absolute inset-0 h-full w-full object-contain mix-blend-multiply"
-                      />
-                    ) : null;
-                  })
-                ) : (
-                  <span className="text-sm text-gray-500">All separation channels are hidden.</span>
-                )
-              ) : (
-                <img
-                  src={selectedImage.previewUrl}
-                  alt={`Preview of ${selectedImage.name}`}
-                  className="max-h-full max-w-full object-contain"
-                />
-              )}
+{showActualSize ? (
+  <div
+    role="img"
+    aria-label={`Original-size preview of ${selectedImage.name} on A4`}
+    className="flex h-[70vh] items-start justify-center overflow-auto rounded-lg bg-gray-200 p-4"
+  >
+    <div className="relative flex aspect-[210/297] w-full max-w-[794px] shrink-0 items-center justify-center overflow-visible bg-white shadow">
+      <img
+        src={selectedImage.previewUrl}
+        alt={`Original-size preview of ${selectedImage.name} on A4`}
+        className="max-w-none object-contain"
+        style={{
+          width: `${(ripSettings.printWidthInches / (210 / 25.4)) * 100}%`,
+          height: 'auto',
+        }}
+      />
+    </div>
+  </div>
+) : (
+  <div
+    role="img"
+    aria-label={
+      selectedImage.plates
+        ? 'RIP composite preview'
+        : selectedImage.previewPlates
+          ? 'Pre-RIP composite preview'
+          : `Preview of ${selectedImage.name}`
+    }
+    className="relative flex h-[45vh] min-h-[35vh] max-h-[58vh] items-center justify-center overflow-hidden rounded-lg bg-white p-3"
+  >
+    {selectedImage.plates || selectedImage.previewPlates ? (
+      plateDetails.some(({ key }) => visibleChannels[key]) ? (
+        plateDetails.map(({ key }) => {
+          if (!visibleChannels[key]) return null;
+          const plateUrl =
+            selectedImage.plates?.[key] ?? selectedImage.previewPlates?.[key];
+
+          return plateUrl ? (
+            <img
+              key={key}
+              src={plateUrl}
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 h-full w-full object-contain mix-blend-multiply"
+            />
+          ) : null;
+        })
+      ) : (
+        <span className="text-sm text-gray-500">
+          All separation channels are hidden.
+        </span>
+      )
+    ) : (
+      <img
+        src={selectedImage.previewUrl}
+        alt={`Preview of ${selectedImage.name}`}
+        className="max-h-full max-w-full object-contain"
+      />
+    )}
+  </div>
+)}
             </div>
+
+            <label className="mt-3 flex items-center gap-2 text-sm text-gray-700">
+  <input
+    type="checkbox"
+    checked={showActualSize}
+    onChange={(event) => setShowActualSize(event.target.checked)}
+    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+  />
+  Show actual size on A4
+</label>
+            
 
             <div className="my-4 flex flex-wrap items-center gap-3">
               <button
