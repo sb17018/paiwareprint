@@ -43,6 +43,12 @@ interface ImageEntry {
   plates: CmykPlates | null;
 }
 
+interface PendingUpload {
+  id: string;
+  file: File;
+  previewUrl: string;
+}
+
 const defaultRipSettings: RipSettings = {
   printWidthInches: 10,
   outputDpi: 300,
@@ -79,6 +85,10 @@ export default function Home() {
   const [downloadStatus, setDownloadStatus] = useState('');
 
   const selectedImage = images.find((image) => image.id === separationImageId);
+
+  const [pendingUploads, setPendingUploads] = useState<PendingUpload[]>([]);
+  const [isUploadingImages, setIsUploadingImages] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -141,28 +151,98 @@ export default function Home() {
   }, []);
 
   const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.currentTarget.files ?? []);
-    event.currentTarget.value = '';
-    if (files.length === 0) return;
+  const files = Array.from(event.currentTarget.files ?? []);
+  event.currentTarget.value = '';
+  if (files.length === 0) return;
 
-    setImages((current) => [
-      ...current,
-      ...files.map((file) => ({
-        id: crypto.randomUUID(),
-        name: file.name,
-        file,
-        previewUrl: URL.createObjectURL(file),
-        storedName: null,
-        status: '',
-        isLoading: false,
-        isPreviewLoading: false,
-        previewPlates: null,
-        plates: null,
-      })),
-    ]);
-    setImageStatus('');
-    setActiveTab('preview');
-  };
+  setPendingUploads((current) => [
+    ...current,
+    ...files.map((file) => ({
+      id: crypto.randomUUID(),
+      file,
+      previewUrl: URL.createObjectURL(file),
+    })),
+  ]);
+  setUploadStatus('');
+};
+
+const handleRemovePendingUpload = (id: string) => {
+  setPendingUploads((current) => {
+    const removed = current.find((item) => item.id === id);
+    if (removed) URL.revokeObjectURL(removed.previewUrl);
+    return current.filter((item) => item.id !== id);
+  });
+};
+
+const handleUploadImages = async () => {
+  if (pendingUploads.length === 0 || isUploadingImages) return;
+
+  setIsUploadingImages(true);
+  setUploadStatus('');
+
+  const uploadedImages: ImageEntry[] = [];
+  const failedUploads: PendingUpload[] = [];
+  const errors: string[] = [];
+  const uploadedPreviewUrls: string[] = [];
+
+  try {
+    for (const pending of pendingUploads) {
+      try {
+        const formData = new FormData();
+        formData.append('file', pending.file);
+
+        const response = await fetch('/api/images', {
+          method: 'POST',
+          body: formData,
+        });
+        const data = (await response.json()) as {
+          image?: { id: string; name: string; url: string };
+          error?: string;
+        };
+
+        if (!response.ok || !data.image) {
+          throw new Error(data.error || 'Upload failed.');
+        }
+
+        uploadedImages.push({
+          id: data.image.id,
+          name: data.image.name,
+          file: pending.file,
+          previewUrl: data.image.url,
+          storedName: data.image.id,
+          status: '',
+          isLoading: false,
+          isPreviewLoading: false,
+          previewPlates: null,
+          plates: null,
+        });
+        uploadedPreviewUrls.push(pending.previewUrl);
+      } catch (error) {
+        failedUploads.push(pending);
+        errors.push(
+          `${pending.file.name}: ${
+            error instanceof Error ? error.message : 'Upload failed.'
+          }`
+        );
+      }
+    }
+
+    if (uploadedImages.length > 0) {
+      setImages((current) => [...current, ...uploadedImages]);
+      setActiveTab('preview');
+    }
+
+    uploadedPreviewUrls.forEach((url) => URL.revokeObjectURL(url));
+    setPendingUploads(failedUploads);
+    setUploadStatus(
+      errors.length > 0
+        ? errors.join(' ')
+        : `Uploaded ${uploadedImages.length} image${uploadedImages.length === 1 ? '' : 's'}.`
+    );
+  } finally {
+    setIsUploadingImages(false);
+  }
+};
 
   const handleProfileUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
@@ -483,25 +563,65 @@ export default function Home() {
           hidden={activeTab !== 'upload'}
           className="space-y-6"
         >
-          <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-            <h1 className="mb-1 text-lg font-semibold text-gray-900">Upload pictures</h1>
-            <p className="mb-4 text-sm text-gray-500">
-              Choose images to add them to the Preview tab, then open an image to configure and run RIP.
-            </p>
-            <label htmlFor="picture-upload" className="mb-2 block text-sm font-medium text-gray-700">
-              Image files
-            </label>
-            <input
-              id="picture-upload"
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={handleImageChange}
-              className="block w-full text-sm text-gray-700 file:mr-4 file:rounded-md file:border-0 file:bg-blue-50 file:px-4 file:py-2 file:font-medium file:text-blue-700 hover:file:bg-blue-100"
-            />
-            {imageStatus && <p className="mt-3 text-sm text-red-600">{imageStatus}</p>}
-          </div>
+        <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+  <h1 className="mb-1 text-lg font-semibold text-gray-900">Upload pictures</h1>
+  <p className="mb-4 text-sm text-gray-500">
+    Choose images to preview them. Click Upload images when you are ready to add them to Preview.
+  </p>
 
+  <label htmlFor="picture-upload" className="mb-2 block text-sm font-medium text-gray-700">
+    Image files
+  </label>
+  <input
+    id="picture-upload"
+    type="file"
+    accept="image/*"
+    multiple
+    onChange={handleImageChange}
+    disabled={isUploadingImages}
+    className="block w-full text-sm text-gray-700 file:mr-4 file:rounded-md file:border-0 file:bg-blue-50 file:px-4 file:py-2 file:font-medium file:text-blue-700 hover:file:bg-blue-100"
+  />
+
+  {pendingUploads.length > 0 && (
+    <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {pendingUploads.map((pending) => (
+        <div key={pending.id} className="rounded-lg border border-gray-200 p-3">
+          <img
+            src={pending.previewUrl}
+            alt={`Preview of ${pending.file.name}`}
+            className="h-40 w-full rounded bg-gray-50 object-contain"
+          />
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <span className="truncate text-sm text-gray-700">{pending.file.name}</span>
+            <button
+              type="button"
+              disabled={isUploadingImages}
+              onClick={() => handleRemovePendingUpload(pending.id)}
+              className="shrink-0 text-sm text-red-600 hover:underline disabled:opacity-50"
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  )}
+
+  <button
+    type="button"
+    disabled={pendingUploads.length === 0 || isUploadingImages}
+    onClick={() => void handleUploadImages()}
+    className="mt-5 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+  >
+    {isUploadingImages ? 'Uploading...' : 'Upload images'}
+  </button>
+
+  {uploadStatus && (
+    <p role="status" className="mt-3 text-sm text-gray-600">
+      {uploadStatus}
+    </p>
+  )}
+</div>
           <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
             <h2 className="mb-1 text-base font-semibold text-gray-900">ICC profiles</h2>
             <p className="mb-4 text-sm text-gray-500">
