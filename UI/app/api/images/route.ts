@@ -2,7 +2,11 @@ import path from 'path';
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { mkdir, readdir, writeFile } from 'fs/promises';
-import sharp from 'sharp';
+import {
+  ImagePreparationError,
+  maxImageSize,
+  prepareImageAt300Dpi,
+} from '@/lib/server/image-processing';
 
 const uploadsDirectory = path.join(process.cwd(), 'public', 'uploads');
 const imageExtensions = new Set([
@@ -37,8 +41,6 @@ export async function GET() {
   }
 }
 
-const maxImageSize = 30 * 1024 * 1024;
-
 export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
@@ -63,24 +65,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unsupported image file.' }, { status: 400 });
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer());
-
-    try {
-      const metadata = await sharp(buffer).metadata();
-      if (!metadata.width || !metadata.height) {
-        return NextResponse.json({ error: 'Invalid image file.' }, { status: 400 });
-      }
-    } catch {
-      return NextResponse.json({ error: 'Invalid image file.' }, { status: 400 });
-    }
+    const prepared = await prepareImageAt300Dpi(Buffer.from(await file.arrayBuffer()));
 
     await mkdir(uploadsDirectory, { recursive: true });
 
     const filename = `${randomUUID()}-${safeName}`;
-    const imageAt300Dpi = await sharp(buffer)
-      .withMetadata({ density: 300 })
-      .toBuffer();
-    await writeFile(path.join(uploadsDirectory, filename), imageAt300Dpi, {
+    await writeFile(path.join(uploadsDirectory, filename), prepared.buffer, {
       flag: 'wx',
     });
 
@@ -95,6 +85,9 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
+    if (error instanceof ImagePreparationError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     console.error('Image upload error:', error);
     return NextResponse.json({ error: 'Could not save uploaded image.' }, { status: 500 });
   }

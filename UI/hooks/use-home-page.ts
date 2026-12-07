@@ -47,6 +47,10 @@ interface PendingUpload {
   id: string;
   file: File;
   previewUrl: string;
+  widthPx: number | null;
+  heightPx: number | null;
+  isPreparing: boolean;
+  error: string | null;
 }
 
 const defaultRipSettings: RipSettings = {
@@ -88,8 +92,13 @@ export function useHomePage() {
   const selectedImage = images.find((image) => image.id === separationImageId);
 
   const [pendingUploads, setPendingUploads] = useState<PendingUpload[]>([]);
+  const [pendingPreviewMode, setPendingPreviewMode] = useState<'maximum' | 'a4'>('maximum');
+  const [activePendingUploadId, setActivePendingUploadId] = useState<string | null>(null);
   const [isUploadingImages, setIsUploadingImages] = useState(false);
   const [uploadStatus, setUploadStatus] = useState('');
+  const activePendingUpload = pendingUploads.find(
+    (pending) => pending.id === activePendingUploadId
+  );
 
   const [actualImageWidthPx, setActualImageWidthPx] = useState<number | null>(null);
 
@@ -158,18 +167,88 @@ export function useHomePage() {
   event.currentTarget.value = '';
   if (files.length === 0) return;
 
-  setPendingUploads((current) => [
-    ...current,
-    ...files.map((file) => ({
+    const additions = files.map((file) => ({
       id: crypto.randomUUID(),
       file,
       previewUrl: URL.createObjectURL(file),
-    })),
-  ]);
+        widthPx: null,
+        heightPx: null,
+        isPreparing: true,
+        error: null,
+      }));
+
+    setPendingUploads((current) => [...current, ...additions]);
+    setActivePendingUploadId(additions[0].id);
   setUploadStatus('');
+
+    additions.forEach((pending) => {
+      void (async () => {
+        try {
+          const formData = new FormData();
+          formData.append('file', pending.file);
+          const response = await fetch('/api/image-previews', {
+            method: 'POST',
+            body: formData,
+          });
+
+          if (!response.ok) {
+            const data = (await response.json()) as { error?: string };
+            throw new Error(data.error || 'Could not prepare image preview.');
+          }
+
+          const widthPx = Number(response.headers.get('X-Image-Width'));
+          const heightPx = Number(response.headers.get('X-Image-Height'));
+          if (!Number.isSafeInteger(widthPx) || !Number.isSafeInteger(heightPx)) {
+            throw new Error('The server did not return prepared image dimensions.');
+          }
+
+          const blob = await response.blob();
+          const preparedFile = new File([blob], pending.file.name, {
+            type: blob.type || pending.file.type,
+          });
+          const previewUrl = URL.createObjectURL(preparedFile);
+
+          setPendingUploads((current) => {
+            if (!current.some((item) => item.id === pending.id)) {
+              URL.revokeObjectURL(previewUrl);
+              return current;
+            }
+
+            return current.map((item) => {
+              if (item.id !== pending.id) return item;
+              URL.revokeObjectURL(item.previewUrl);
+              return {
+                ...item,
+                file: preparedFile,
+                previewUrl,
+                widthPx,
+                heightPx,
+                isPreparing: false,
+              };
+            });
+          });
+        } catch (error) {
+          setPendingUploads((current) =>
+            current.map((item) =>
+              item.id === pending.id
+                ? {
+                    ...item,
+                    isPreparing: false,
+                    error:
+                      error instanceof Error
+                        ? error.message
+                        : 'Could not prepare image preview.',
+                  }
+                : item
+            )
+          );
+        }
+      })();
+    });
 };
 
 const handleRemovePendingUpload = (id: string) => {
+  if (activePendingUploadId === id) setActivePendingUploadId(null);
   setPendingUploads((current) => {
     const removed = current.find((item) => item.id === id);
     if (removed) URL.revokeObjectURL(removed.previewUrl);
@@ -178,7 +257,13 @@ const handleRemovePendingUpload = (id: string) => {
 };
 
 const handleUploadImages = async () => {
-  if (pendingUploads.length === 0 || isUploadingImages) return;
+  if (
+    pendingUploads.length === 0 ||
+    isUploadingImages ||
+    pendingUploads.some((pending) => pending.isPreparing || pending.error)
+  ) {
+    return;
+  }
 
   setIsUploadingImages(true);
   setUploadStatus('');
@@ -237,6 +322,9 @@ const handleUploadImages = async () => {
 
     uploadedPreviewUrls.forEach((url) => URL.revokeObjectURL(url));
     setPendingUploads(failedUploads);
+    setActivePendingUploadId((current) =>
+      failedUploads.some((pending) => pending.id === current) ? current : null
+    );
     setUploadStatus(
       errors.length > 0
         ? errors.join(' ')
@@ -542,6 +630,11 @@ const handleUploadImages = async () => {
     activeTab,
     setActiveTab,
     pendingUploads,
+    pendingPreviewMode,
+    setPendingPreviewMode,
+    activePendingUpload,
+    activePendingUploadId,
+    setActivePendingUploadId,
     handleImageChange,
     isUploadingImages,
     handleRemovePendingUpload,

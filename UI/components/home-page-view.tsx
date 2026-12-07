@@ -8,6 +8,11 @@ export function HomePageView({
   activeTab,
   setActiveTab,
   pendingUploads,
+  pendingPreviewMode,
+  setPendingPreviewMode,
+  activePendingUpload,
+  activePendingUploadId,
+  setActivePendingUploadId,
   handleImageChange,
   isUploadingImages,
   handleRemovePendingUpload,
@@ -97,13 +102,36 @@ export function HomePageView({
     <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {pendingUploads.map((pending) => (
         <div key={pending.id} className="rounded-lg border border-gray-200 p-3">
-          <img
-            src={pending.previewUrl}
-            alt={`Preview of ${pending.file.name}`}
-            className="h-40 w-full rounded bg-gray-50 object-contain"
-          />
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <span className="truncate text-sm text-gray-700">{pending.file.name}</span>
+          <div className="flex items-center gap-3">
+            <img
+              src={pending.previewUrl}
+              alt=""
+              aria-hidden="true"
+              className="h-16 w-16 shrink-0 rounded bg-gray-50 object-contain"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-gray-700">{pending.file.name}</p>
+              {pending.isPreparing && (
+                <p role="status" className="mt-1 text-xs text-gray-600">
+                  Preparing at 300 DPI...
+                </p>
+              )}
+              {pending.error && <p className="mt-1 text-xs text-red-600">{pending.error}</p>}
+              {pending.widthPx && pending.heightPx && (
+                <p className="mt-1 text-xs text-gray-500">
+                  {pending.widthPx} x {pending.heightPx} px at 300 DPI
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setActivePendingUploadId(pending.id)}
+              className="text-sm font-medium text-blue-600 hover:underline"
+            >
+              View preview
+            </button>
             <button
               type="button"
               disabled={isUploadingImages}
@@ -120,7 +148,11 @@ export function HomePageView({
 
   <button
     type="button"
-    disabled={pendingUploads.length === 0 || isUploadingImages}
+    disabled={
+      pendingUploads.length === 0 ||
+      isUploadingImages ||
+      pendingUploads.some((pending) => pending.isPreparing || pending.error !== null)
+    }
     onClick={() => void handleUploadImages()}
     className="mt-5 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
   >
@@ -204,6 +236,152 @@ export function HomePageView({
           )}
         </section>
       </div>
+
+      {activePendingUpload && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pending-preview-title"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-2 sm:p-4"
+        >
+          <div className="flex h-[96vh] w-full max-w-[98vw] flex-col overflow-hidden rounded-xl bg-white shadow-xl">
+            <div className="flex items-start justify-between gap-4 border-b border-gray-200 p-4">
+              <div className="min-w-0">
+                <h2 id="pending-preview-title" className="truncate text-lg font-semibold text-gray-900">
+                  {activePendingUpload.file.name}
+                </h2>
+                {activePendingUpload.widthPx && activePendingUpload.heightPx && (
+                  <p className="mt-1 text-sm text-gray-500">
+                    {activePendingUpload.widthPx} x {activePendingUpload.heightPx} px at 300 DPI
+                    {' | '}
+                    {((activePendingUpload.widthPx / 300) * 25.4).toFixed(1)} x{' '}
+                    {((activePendingUpload.heightPx / 300) * 25.4).toFixed(1)} mm
+                  </p>
+                )}
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {pendingUploads.length > 1 && (
+                  <>
+                    <span className="text-xs text-gray-500">
+                      {pendingUploads.findIndex(
+                        (pending) => pending.id === activePendingUploadId
+                      ) + 1}{' '}
+                      / {pendingUploads.length}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={
+                        pendingUploads.findIndex(
+                          (pending) => pending.id === activePendingUploadId
+                        ) === 0
+                      }
+                      onClick={() => {
+                        const index = pendingUploads.findIndex(
+                          (pending) => pending.id === activePendingUploadId
+                        );
+                        if (index > 0) setActivePendingUploadId(pendingUploads[index - 1].id);
+                      }}
+                      className="rounded-md border border-gray-300 px-2 py-1 text-sm text-gray-700 disabled:opacity-40"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        pendingUploads.findIndex(
+                          (pending) => pending.id === activePendingUploadId
+                        ) === pendingUploads.length - 1
+                      }
+                      onClick={() => {
+                        const index = pendingUploads.findIndex(
+                          (pending) => pending.id === activePendingUploadId
+                        );
+                        if (index < pendingUploads.length - 1) {
+                          setActivePendingUploadId(pendingUploads[index + 1].id);
+                        }
+                      }}
+                      className="rounded-md border border-gray-300 px-2 py-1 text-sm text-gray-700 disabled:opacity-40"
+                    >
+                      Next
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActivePendingUploadId(null)}
+                  className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+
+            <div className="flex gap-2 border-b border-gray-200 p-3">
+              <button
+                type="button"
+                aria-pressed={pendingPreviewMode === 'maximum'}
+                onClick={() => setPendingPreviewMode('maximum')}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                  pendingPreviewMode === 'maximum'
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                Maximum size
+              </button>
+              <button
+                type="button"
+                aria-pressed={pendingPreviewMode === 'a4'}
+                onClick={() => setPendingPreviewMode('a4')}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                  pendingPreviewMode === 'a4'
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                A4 physical size
+              </button>
+            </div>
+
+            {activePendingUpload.isPreparing && (
+              <p role="status" className="px-4 pt-3 text-sm text-gray-600">
+                Preparing image at 300 DPI...
+              </p>
+            )}
+            {activePendingUpload.error && (
+              <p role="alert" className="px-4 pt-3 text-sm text-red-600">
+                {activePendingUpload.error}
+              </p>
+            )}
+
+            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-gray-200 p-3">
+              {pendingPreviewMode === 'maximum' ? (
+                <img
+                  src={activePendingUpload.previewUrl}
+                  alt={`Maximum-size preview of ${activePendingUpload.file.name}`}
+                  className="max-h-full max-w-full object-contain"
+                />
+              ) : activePendingUpload.widthPx && activePendingUpload.heightPx ? (
+                <div className="relative flex aspect-[210/297] h-[72vh] shrink-0 items-center justify-center overflow-visible bg-white shadow">
+                  <img
+                    src={activePendingUpload.previewUrl}
+                    alt={`300-DPI physical-size preview of ${activePendingUpload.file.name} on A4`}
+                    className="max-w-none object-contain"
+                    style={{
+                      width: `${
+                        (activePendingUpload.widthPx / 300 / (210 / 25.4)) * 100
+                      }%`,
+                      height: 'auto',
+                    }}
+                  />
+                </div>
+              ) : (
+                <p className="text-sm text-gray-600">A4 preview unavailable.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {selectedImage && (
         <div
