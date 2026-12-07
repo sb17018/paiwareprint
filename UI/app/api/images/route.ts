@@ -27,7 +27,10 @@ export async function GET() {
       )
       .map((file) => ({
         id: file.name,
-        name: file.name,
+        name: file.name.replace(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-/i,
+          ''
+        ),
         url: `/uploads/${encodeURIComponent(file.name)}`,
       }));
 
@@ -78,7 +81,7 @@ export async function POST(request: NextRequest) {
       {
         image: {
           id: filename,
-          name: filename,
+          name: path.basename(file.name),
           url: `/uploads/${encodeURIComponent(filename)}`,
         },
       },
