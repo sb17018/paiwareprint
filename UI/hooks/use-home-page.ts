@@ -42,6 +42,7 @@ interface ImageEntry {
   previewPlates: PreRipPlates | null;
   previewCreatedAt: string | null;
   plates: CmykPlates | null;
+  ripCreatedAt: string | null;
 }
 
 interface PendingUpload {
@@ -131,6 +132,7 @@ export function useHomePage() {
             previewPlates: null,
             previewCreatedAt: null,
             plates: null,
+            ripCreatedAt: null,
           };
         })
       );
@@ -306,6 +308,7 @@ const handleUploadImages = async () => {
           previewPlates: null,
           previewCreatedAt: null,
           plates: null,
+          ripCreatedAt: null,
         });
         uploadedPreviewUrls.push(pending.previewUrl);
       } catch (error) {
@@ -440,6 +443,7 @@ const handleUploadImages = async () => {
     updateImage(separationImageId, (image) => ({
       ...image,
       plates: null,
+      ripCreatedAt: null,
       status: 'Settings changed. RIP again to refresh the plates.',
     }));
   };
@@ -468,25 +472,28 @@ const handleUploadImages = async () => {
         error?: string;
         separation?: {
           imageId: string;
+          createdAt: string;
           plates: CmykPlates;
         };
       };
       if (!response.ok) throw new Error(data.error || 'RIP failed.');
       const separation = data.separation;
-      if (!separation?.plates.composite) {
-        throw new Error('The server did not return RIP plates.');
+      if (!separation?.plates.composite || typeof separation.createdAt !== 'string') {
+        throw new Error('The server did not return complete RIP data.');
       }
 
       updateImage(selectedImage.id, (image) => ({
         ...image,
         storedName: separation.imageId,
         plates: separation.plates,
+        ripCreatedAt: separation.createdAt,
         status: 'RIP complete.',
       }));
     } catch (error) {
       updateImage(selectedImage.id, (image) => ({
         ...image,
         plates: null,
+        ripCreatedAt: null,
         status: error instanceof Error ? error.message : 'RIP failed.',
       }));
     } finally {

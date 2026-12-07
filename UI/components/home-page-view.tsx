@@ -30,9 +30,18 @@ function A4RegistrationMarks({
   );
 }
 
-function A4PreviewInfo({ text }: { text: string }) {
+function A4PreviewInfo({
+  channel,
+  text,
+}: {
+  channel: RegistrationChannel;
+  text: string;
+}) {
   return (
-    <div className="pointer-events-none absolute left-[4.76%] right-[4.76%] top-[1%] z-20 overflow-hidden text-ellipsis whitespace-nowrap text-center text-[8px] leading-none text-gray-900">
+    <div
+      className="pointer-events-none absolute left-[4.76%] right-[4.76%] top-[1%] z-20 overflow-hidden text-ellipsis whitespace-nowrap text-center text-[8px] leading-none mix-blend-multiply"
+      style={{ color: registrationMarkColors[channel] }}
+    >
       {text}
     </div>
   );
@@ -78,6 +87,11 @@ export function HomePageView({
   handleDownloadSeparation,
   downloadStatus,
 }: HomePageViewProps) {
+  const a4MetadataStage = selectedImage?.plates ? 'RIP' : 'Pre-RIP';
+  const a4MetadataTimestamp = selectedImage?.plates
+    ? selectedImage.ripCreatedAt
+    : selectedImage?.previewCreatedAt;
+
   return (
     <div className="flex-1 px-4 py-8 sm:px-6">
       <div className="mx-auto w-full max-w-5xl">
@@ -519,6 +533,12 @@ export function HomePageView({
                                   }}
                                 />
                                 <A4RegistrationMarks channel={key} />
+                                {a4MetadataTimestamp && (
+                                  <A4PreviewInfo
+                                    channel={key}
+                                    text={`${a4MetadataStage} CMYK | ${selectedImage.name} | ${a4MetadataTimestamp}`}
+                                  />
+                                )}
                               </div>
                             ) : null;
                           })
@@ -548,13 +568,6 @@ export function HomePageView({
                     {!selectedImage.plates && !selectedImage.previewPlates && (
                       <A4RegistrationMarks />
                     )}
-                    {!selectedImage.plates &&
-                      selectedImage.previewPlates &&
-                      selectedImage.previewCreatedAt && (
-                        <A4PreviewInfo
-                          text={`Pre-RIP CMYK | ${selectedImage.name} | ${selectedImage.previewCreatedAt}`}
-                        />
-                      )}
                   </div>
                 </div>
               ) : (
