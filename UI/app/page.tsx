@@ -91,6 +91,8 @@ export default function Home() {
   const [isUploadingImages, setIsUploadingImages] = useState(false);
   const [uploadStatus, setUploadStatus] = useState('');
 
+  const [actualImageWidthPx, setActualImageWidthPx] = useState<number | null>(null);
+
   useEffect(() => {
     let active = true;
 
@@ -522,6 +524,7 @@ const handleUploadImages = async () => {
   };
 
   const openRipDialog = (image: ImageEntry) => {
+    setActualImageWidthPx(null);
     setSelectedProfileId('');
     setVisibleChannels({ cyan: true, magenta: true, yellow: true, black: true });
     setShowActualSize(false);
@@ -740,11 +743,15 @@ const handleUploadImages = async () => {
       <img
         src={selectedImage.previewUrl}
         alt={`Original-size preview of ${selectedImage.name} on A4`}
-        className="max-w-none object-contain"
-        style={{
-          width: `${(ripSettings.printWidthInches / (210 / 25.4)) * 100}%`,
-          height: 'auto',
-        }}
+        onLoad={(event) => setActualImageWidthPx(event.currentTarget.naturalWidth)}
+  className="max-w-none object-contain"
+  style={{
+    width:
+      actualImageWidthPx === null
+        ? '0%'
+        : `${(actualImageWidthPx / 300 / (210 / 25.4)) * 100}%`,
+    height: 'auto',
+  }}
       />
     </div>
   </div>

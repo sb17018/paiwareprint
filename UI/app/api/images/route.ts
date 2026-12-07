@@ -76,7 +76,14 @@ export async function POST(request: NextRequest) {
     await mkdir(uploadsDirectory, { recursive: true });
 
     const filename = `${randomUUID()}-${safeName}`;
-    await writeFile(path.join(uploadsDirectory, filename), buffer, { flag: 'wx' });
+    
+    const imageAt300Dpi = await sharp(buffer)
+  .withMetadata({ density: 300 })
+  .toBuffer();
+
+await writeFile(path.join(uploadsDirectory, filename), imageAt300Dpi, {
+  flag: 'wx',
+});
 
     return NextResponse.json({
       image: {
