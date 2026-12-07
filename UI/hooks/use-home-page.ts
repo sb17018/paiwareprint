@@ -41,6 +41,8 @@ interface ImageEntry {
   isPreviewLoading: boolean;
   previewPlates: PreRipPlates | null;
   previewCreatedAt: string | null;
+  previewProfileId: string | null;
+  previewSettingsKey: string | null;
   plates: CmykPlates | null;
   ripCreatedAt: string | null;
 }
@@ -70,6 +72,15 @@ const plateDetails: { key: PlateKey; label: string; shortLabel: string }[] = [
   { key: 'yellow', label: 'Yellow', shortLabel: 'Y' },
   { key: 'black', label: 'Black', shortLabel: 'K' },
 ];
+
+function getPreviewSettingsKey(settings: RipSettings, profileId: string): string {
+  return JSON.stringify({
+    printWidthInches: settings.printWidthInches,
+    outputDpi: settings.outputDpi,
+    totalInkLimitPercent: settings.totalInkLimitPercent,
+    profileId,
+  });
+}
 
 export function useHomePage() {
   const [activeTab, setActiveTab] = useState<'upload' | 'preview'>('upload');
@@ -131,6 +142,8 @@ export function useHomePage() {
             isPreviewLoading: false,
             previewPlates: null,
             previewCreatedAt: null,
+            previewProfileId: null,
+            previewSettingsKey: null,
             plates: null,
             ripCreatedAt: null,
           };
@@ -307,6 +320,8 @@ const handleUploadImages = async () => {
           isPreviewLoading: false,
           previewPlates: null,
           previewCreatedAt: null,
+          previewProfileId: null,
+          previewSettingsKey: null,
           plates: null,
           ripCreatedAt: null,
         });
@@ -385,6 +400,8 @@ const handleUploadImages = async () => {
       isPreviewLoading: true,
       previewPlates: null,
       previewCreatedAt: null,
+      previewProfileId: null,
+      previewSettingsKey: null,
       status: 'Generating pre-RIP separations...',
     }));
 
@@ -424,6 +441,8 @@ const handleUploadImages = async () => {
         storedName: preview.imageId,
         previewPlates: preview.plates,
         previewCreatedAt: preview.createdAt,
+        previewProfileId: profileId,
+        previewSettingsKey: getPreviewSettingsKey(ripSettings, profileId),
         status: 'Pre-RIP separations ready.',
       }));
     } catch (error) {
@@ -431,6 +450,8 @@ const handleUploadImages = async () => {
         ...current,
         previewPlates: null,
         previewCreatedAt: null,
+        previewProfileId: null,
+        previewSettingsKey: null,
         status: error instanceof Error ? error.message : 'Could not create pre-RIP separations.',
       }));
     } finally {
@@ -683,13 +704,21 @@ const handleUploadImages = async () => {
   };
 
   const openRipDialog = (image: ImageEntry) => {
+    const profileId = image.previewProfileId ?? '';
     setActualImageWidthPx(null);
-    setSelectedProfileId('');
+    setSelectedProfileId(profileId);
     setVisibleChannels({ cyan: true, magenta: true, yellow: true, black: true });
     setRipPreviewMode('maximum');
     setDownloadStatus('');
     setSeparationImageId(image.id);
-    void generatePreRipPreview(image, '');
+    if (
+      !image.isPreviewLoading &&
+      (!image.previewPlates ||
+        !image.previewCreatedAt ||
+        image.previewSettingsKey !== getPreviewSettingsKey(ripSettings, profileId))
+    ) {
+      void generatePreRipPreview(image, profileId);
+    }
   };
 
 

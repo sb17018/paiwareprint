@@ -1,8 +1,9 @@
-import { randomUUID } from 'crypto';
-import { mkdir, readFile, readdir, writeFile } from 'fs/promises';
+import { createHash } from 'crypto';
+import { mkdir, readFile, readdir, unlink, writeFile } from 'fs/promises';
 import path from 'path';
 import { NextRequest, NextResponse } from 'next/server';
 import sharp from 'sharp';
+import { isResourceId, listResources, readResource } from './resource-store';
 
 export const runtime = 'nodejs';
 
@@ -38,8 +39,41 @@ export const separationDirectory = path.join(
   'separations'
 );
 
+function getSeparationJobId(cacheKey: Record<string, unknown>): string {
+  const hash = createHash('sha256')
+    .update(JSON.stringify(cacheKey) ?? '')
+    .digest('hex')
+    .slice(0, 32);
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}-${hash.slice(
+    16,
+    20
+  )}-${hash.slice(20)}`;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
+}
+
+async function removePreviousRips(imageId: string, keepId: string): Promise<void> {
+  const resources = await listResources<SeparationResource>('separation');
+  for (const resource of resources) {
+    if (resource.imageId !== imageId || resource.id === keepId || !isResourceId(resource.id)) {
+      continue;
+    }
+
+    const filenames = [
+      `${resource.id}-composite.png`,
+      ...plateDefinitions.map(({ suffix }) => `${resource.id}-${suffix}.png`),
+      `${resource.id}.json`,
+    ];
+    for (const filename of filenames) {
+      try {
+        await unlink(path.join(separationDirectory, filename));
+      } catch (error) {
+        if (!isRecord(error) || error.code !== 'ENOENT') throw error;
+      }
+    }
+  }
 }
 
 function parseRipSettings(value: unknown): RipSettings | null {
@@ -192,6 +226,34 @@ export async function processSeparation(
       profilePath = path.join(profilesDirectory, profileValue);
     }
 
+    const profileId = typeof profileValue === 'string' ? profileValue : '';
+    const cacheSettings =
+      mode === 'preview'
+        ? {
+            printWidthInches: settings.printWidthInches,
+            outputDpi: settings.outputDpi,
+            totalInkLimitPercent: settings.totalInkLimitPercent,
+          }
+        : settings;
+    const jobId = getSeparationJobId({
+      mode,
+      imageId,
+      profileId,
+      displayMode,
+      settings: cacheSettings,
+    });
+
+    if (mode === 'preview') {
+      const cachedPreview = await readResource<SeparationPreviewResource>(jobId, 'preview');
+      if (cachedPreview) return NextResponse.json({ preview: cachedPreview });
+    } else {
+      const cachedSeparation = await readResource<SeparationResource>(jobId, 'separation');
+      if (cachedSeparation) {
+        await removePreviousRips(imageId, cachedSeparation.id);
+        return NextResponse.json({ separation: cachedSeparation });
+      }
+    }
+
     const metadata = await sharp(buffer).metadata();
     if (!metadata.width || !metadata.height) {
       return NextResponse.json({ error: 'Could not read the image dimensions.' }, { status: 400 });
@@ -239,7 +301,6 @@ export async function processSeparation(
     }
 
     await mkdir(separationDirectory, { recursive: true });
-    const jobId = randomUUID();
 
     if (mode === 'preview') {
       const previewUrls: Partial<Record<PlateKey, string>> = {};
@@ -382,6 +443,8 @@ export async function processSeparation(
       JSON.stringify(separation),
       { flag: 'wx' }
     );
+
+    await removePreviousRips(imageId, jobId);
 
     return NextResponse.json(
       { separation },
