@@ -3,6 +3,32 @@
 import type { DisplayMode, DotShape, useHomePage } from '../hooks/use-home-page';
 
 type HomePageViewProps = ReturnType<typeof useHomePage>;
+type RegistrationChannel = 'cyan' | 'magenta' | 'yellow' | 'black';
+
+const registrationMarkColors: Record<RegistrationChannel, string> = {
+  cyan: '#00aeef',
+  magenta: '#ec008c',
+  yellow: '#fff200',
+  black: '#231f20',
+};
+
+function A4RegistrationMarks({
+  channel = 'black',
+}: {
+  channel?: RegistrationChannel;
+}) {
+  return (
+    <svg
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 z-10 h-full w-full"
+      viewBox="0 0 210 297"
+    >
+      <g fill="none" stroke={registrationMarkColors[channel]} strokeWidth="0.35">
+        <path d="M6 2v8 M2 6h8 M204 2v8 M200 6h8 M6 287v8 M2 291h8 M204 287v8 M200 291h8" />
+      </g>
+    </svg>
+  );
+}
 
 export function HomePageView({
   activeTab,
@@ -374,6 +400,7 @@ export function HomePageView({
                       height: 'auto',
                     }}
                   />
+                  <A4RegistrationMarks />
                 </div>
               ) : (
                 <p className="text-sm text-gray-600">A4 preview unavailable.</p>
@@ -469,20 +496,22 @@ export function HomePageView({
                               selectedImage.previewPlates?.[key];
 
                             return plateUrl ? (
-                              <img
-                                key={key}
-                                src={plateUrl}
-                                alt=""
-                                aria-hidden="true"
-                                className="absolute left-1/2 top-1/2 max-w-none -translate-x-1/2 -translate-y-1/2 object-contain mix-blend-multiply"
-                                style={{
-                                  width:
-                                    actualImageWidthPx === null
-                                      ? '0%'
-                                      : `${(actualImageWidthPx / 300 / (210 / 25.4)) * 100}%`,
-                                  height: 'auto',
-                                }}
-                              />
+                              <div key={key} className="contents">
+                                <img
+                                  src={plateUrl}
+                                  alt=""
+                                  aria-hidden="true"
+                                  className="absolute left-1/2 top-1/2 max-w-none -translate-x-1/2 -translate-y-1/2 object-contain mix-blend-multiply"
+                                  style={{
+                                    width:
+                                      actualImageWidthPx === null
+                                        ? '0%'
+                                        : `${(actualImageWidthPx / 300 / (210 / 25.4)) * 100}%`,
+                                    height: 'auto',
+                                  }}
+                                />
+                                <A4RegistrationMarks channel={key} />
+                              </div>
                             ) : null;
                           })
                         ) : (
@@ -507,6 +536,9 @@ export function HomePageView({
                           height: 'auto',
                         }}
                       />
+                    )}
+                    {!selectedImage.plates && !selectedImage.previewPlates && (
+                      <A4RegistrationMarks />
                     )}
                   </div>
                 </div>

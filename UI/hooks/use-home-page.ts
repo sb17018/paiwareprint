@@ -496,10 +496,14 @@ const handleUploadImages = async () => {
     setDownloadStatus('');
 
     try {
-      const { PDFDocument } = await import('pdf-lib');
+      const { PDFDocument, rgb } = await import('pdf-lib');
       const pdf = await PDFDocument.create();
       const pageWidth = 595.28;
       const pageHeight = 841.89;
+      const pointsPerMm = 72 / 25.4;
+      const markOffset = 6 * pointsPerMm;
+      const markHalfLength = 4 * pointsPerMm;
+      const markThickness = 0.35 * pointsPerMm;
 
       for (const plate of checkedPlates) {
         const plateUrl =
@@ -572,6 +576,27 @@ const handleUploadImages = async () => {
           width: imageWidth,
           height: imageHeight,
         });
+
+        const markCenters = [
+          { x: markOffset, y: pageHeight - markOffset },
+          { x: pageWidth - markOffset, y: pageHeight - markOffset },
+          { x: markOffset, y: markOffset },
+          { x: pageWidth - markOffset, y: markOffset },
+        ];
+        for (const { x, y } of markCenters) {
+          page.drawLine({
+            start: { x: x - markHalfLength, y },
+            end: { x: x + markHalfLength, y },
+            thickness: markThickness,
+            color: rgb(0, 0, 0),
+          });
+          page.drawLine({
+            start: { x, y: y - markHalfLength },
+            end: { x, y: y + markHalfLength },
+            thickness: markThickness,
+            color: rgb(0, 0, 0),
+          });
+        }
       }
 
       const pdfBytes = await pdf.save();
