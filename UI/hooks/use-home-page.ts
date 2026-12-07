@@ -40,6 +40,7 @@ interface ImageEntry {
   isLoading: boolean;
   isPreviewLoading: boolean;
   previewPlates: PreRipPlates | null;
+  previewCreatedAt: string | null;
   plates: CmykPlates | null;
 }
 
@@ -128,6 +129,7 @@ export function useHomePage() {
             isLoading: false,
             isPreviewLoading: false,
             previewPlates: null,
+            previewCreatedAt: null,
             plates: null,
           };
         })
@@ -302,6 +304,7 @@ const handleUploadImages = async () => {
           isLoading: false,
           isPreviewLoading: false,
           previewPlates: null,
+          previewCreatedAt: null,
           plates: null,
         });
         uploadedPreviewUrls.push(pending.previewUrl);
@@ -378,6 +381,7 @@ const handleUploadImages = async () => {
       ...current,
       isPreviewLoading: true,
       previewPlates: null,
+      previewCreatedAt: null,
       status: 'Generating pre-RIP separations...',
     }));
 
@@ -396,6 +400,7 @@ const handleUploadImages = async () => {
         error?: string;
         preview?: {
           imageId: string;
+          createdAt: string;
           plates: PreRipPlates;
         };
       };
@@ -405,21 +410,24 @@ const handleUploadImages = async () => {
         !preview?.plates.cyan ||
         !preview.plates.magenta ||
         !preview.plates.yellow ||
-        !preview.plates.black
+        !preview.plates.black ||
+        typeof preview.createdAt !== 'string'
       ) {
-        throw new Error('The server did not return all pre-RIP separations.');
+        throw new Error('The server did not return complete pre-RIP data.');
       }
 
       updateImage(image.id, (current) => ({
         ...current,
         storedName: preview.imageId,
         previewPlates: preview.plates,
+        previewCreatedAt: preview.createdAt,
         status: 'Pre-RIP separations ready.',
       }));
     } catch (error) {
       updateImage(image.id, (current) => ({
         ...current,
         previewPlates: null,
+        previewCreatedAt: null,
         status: error instanceof Error ? error.message : 'Could not create pre-RIP separations.',
       }));
     } finally {
@@ -496,14 +504,17 @@ const handleUploadImages = async () => {
     setDownloadStatus('');
 
     try {
-      const { PDFDocument, rgb } = await import('pdf-lib');
+      const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
       const pdf = await PDFDocument.create();
+      const font = await pdf.embedFont(StandardFonts.Helvetica);
       const pageWidth = 595.28;
       const pageHeight = 841.89;
       const pointsPerMm = 72 / 25.4;
       const markOffset = 6 * pointsPerMm;
       const markHalfLength = 4 * pointsPerMm;
       const markThickness = 0.35 * pointsPerMm;
+      const exportedAt = new Date().toISOString();
+      const safePictureName = selectedImage.name.replace(/[^\x20-\x7E]/g, '?');
 
       for (const plate of checkedPlates) {
         const plateUrl =
@@ -565,10 +576,34 @@ const handleUploadImages = async () => {
         const imageWidth = embeddedImage.width * scale;
         const imageHeight = embeddedImage.height * scale;
 
-        page.drawText(`${plate.label} (${plate.shortLabel})`, {
-          x: margin,
-          y: pageHeight - margin - 18,
-          size: 16,
+        const labelPrefix = `${plate.label} (${plate.shortLabel}) | `;
+        const labelSuffix = ` | ${exportedAt}`;
+        const maxLabelWidth = pageWidth - 2 * (markOffset + markHalfLength);
+        const makeLabel = (pictureName: string) =>
+          `${labelPrefix}${pictureName}${labelSuffix}`;
+        let pictureName = safePictureName;
+        while (
+          pictureName.length > 0 &&
+          font.widthOfTextAtSize(makeLabel(pictureName), 8) > maxLabelWidth
+        ) {
+          pictureName = pictureName.slice(0, -1);
+        }
+        if (pictureName.length < safePictureName.length) {
+          while (
+            pictureName.length > 0 &&
+            font.widthOfTextAtSize(makeLabel(`${pictureName}...`), 8) > maxLabelWidth
+          ) {
+            pictureName = pictureName.slice(0, -1);
+          }
+          pictureName = `${pictureName}...`;
+        }
+        const metadataLine = makeLabel(pictureName);
+        const metadataWidth = font.widthOfTextAtSize(metadataLine, 8);
+        page.drawText(metadataLine, {
+          x: (pageWidth - metadataWidth) / 2,
+          y: pageHeight - markOffset - 2.5,
+          size: 8,
+          font,
         });
         page.drawImage(embeddedImage, {
           x: (pageWidth - imageWidth) / 2,

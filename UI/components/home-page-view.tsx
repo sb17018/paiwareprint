@@ -30,6 +30,14 @@ function A4RegistrationMarks({
   );
 }
 
+function A4PreviewInfo({ text }: { text: string }) {
+  return (
+    <div className="pointer-events-none absolute left-[4.76%] right-[4.76%] top-[1%] z-20 overflow-hidden text-ellipsis whitespace-nowrap text-center text-[8px] leading-none text-gray-900">
+      {text}
+    </div>
+  );
+}
+
 export function HomePageView({
   activeTab,
   setActiveTab,
@@ -540,6 +548,13 @@ export function HomePageView({
                     {!selectedImage.plates && !selectedImage.previewPlates && (
                       <A4RegistrationMarks />
                     )}
+                    {!selectedImage.plates &&
+                      selectedImage.previewPlates &&
+                      selectedImage.previewCreatedAt && (
+                        <A4PreviewInfo
+                          text={`Pre-RIP CMYK | ${selectedImage.name} | ${selectedImage.previewCreatedAt}`}
+                        />
+                      )}
                   </div>
                 </div>
               ) : (
